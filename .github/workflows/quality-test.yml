@@ -1,0 +1,32 @@
+name: Quality test
+
+# Compares ways to get more detail out of the same picture, on processors.
+on:
+  push:
+    branches: [ quality ]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [ final2, final3, source2, tileb, tilem, firstm, big ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          pip install --break-system-packages -q pillow
+          curl -sSL -o e.zip https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64.zip
+          unzip -q e.zip -d e && chmod +x e/sd-cli
+          python3 scripts/quality/run.py ${{ matrix.job }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.job }}
+          path: out
