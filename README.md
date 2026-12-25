@@ -4,13 +4,23 @@
 
 Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× and removes noise, blur and JPEG marks. Everything runs on your own PC; photos are never uploaded.
 
-![The same spot before and after, 4 times larger, Flawless](docs/screenshots/1-before-after.png)
+![A photo with a frame, the spot before, and after](docs/screenshots/1-kingfisher.jpg)
 
-*The same 130 × 110 pixel spot before and after, 4×, quality Flawless.*
+*A 130 × 100 pixel spot of a small photo: as it is, and 8× larger with the quality Flawless.*
 
-| Choose the spot | Before and after | From the phone |
+![The eyes of a cat before and after](docs/screenshots/3-cat.jpg)
+
+| Before and after with a line | Feathers | |
 | --- | --- | --- |
-| ![A frame around the eye of a cat](docs/screenshots/2-choose-the-spot.png) | ![Line between before and after](docs/screenshots/3-before-after-line.png) | ![QR code for the phone](docs/screenshots/4-phone.png) |
+| ![Line between before and after](docs/screenshots/2-before-after-line.png) | ![Kingfisher before and after](docs/screenshots/4-feathers.png) | ![Another kingfisher before and after](docs/screenshots/5-wings.jpg) |
+
+| Choose the spot | From the phone |
+| --- | --- |
+| ![A frame around the head of a bird](docs/screenshots/6-choose-the-spot.png) | ![QR code for the phone](docs/screenshots/7-phone.png) |
+
+The detail is drawn by the AI, so it looks right but is not proof of what was really there.
+
+<sub>Photos (CC0): [white-throated kingfisher](https://commons.wikimedia.org/wiki/File:White-throated_kingfisher,_Sultanpur.jpg), [kingfisher](https://commons.wikimedia.org/wiki/File:Eisvogel_kingfisher.jpg), [kingfisher about to fly](https://commons.wikimedia.org/wiki/File:Kingfisher_bird_about_to_fly_(Unsplash).jpg), cat from scikit-image.</sub>
 
 ## Download
 
