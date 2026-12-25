@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>ZoomClear</RootNamespace>
+    <AssemblyName>ZoomClear</AssemblyName>
+    <StartupObject>ZoomClear.Program</StartupObject>
+    <MyType>Empty</MyType>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>ZoomClear</Product>
+    <Company>polemarxos</Company>
+    <Description>Zooms into a photo and cleans the spot with local AI</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>$(NoWarn);WFO1000;CA1416;NU1701;BC42353;BC42105</NoWarn>
+    <TieredPGO>true</TieredPGO>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the page for phones is served by Kestrel -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.2" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="Core\phone.html" LogicalName="phone.html" />
+    <EmbeddedResource Include="Core\icon.png" LogicalName="icon.png" />
+  </ItemGroup>
+
+</Project>

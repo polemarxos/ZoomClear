@@ -1,0 +1,272 @@
+Imports System.Drawing
+Imports System.IO
+Imports System.Windows.Forms
+Imports QRCoder
+
+Public Module Shell_
+    Public Sub Open(path As String)
+        Try
+            Process.Start(New ProcessStartInfo(path) With {.UseShellExecute = True})?.Dispose()
+        Catch ex As Exception
+            Log.Write("Could not open " & path, ex)
+        End Try
+    End Sub
+End Module
+
+''' <summary>Shown at the first start: which models suit this graphics card, and downloading them.</summary>
+Public Class ModelsDialog
+    Inherits DialogBase
+
+    Public Sub New(gpu As GpuInfo)
+        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 430)
+        Dim plan = ModelPlan.ForCard(gpu)
+        AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 492, 28, False, 12, True)
+        AddLabel(Lang.T("Το ZoomClear διάλεξε τα μοντέλα που ταιριάζουν στη μνήμη της. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear chose the models that suit its memory. They are downloaded once; after that everything runs on your PC."), 24, 50, 492, 44, True)
+        Dim y = 104
+        Dim row = Sub(name As String, models As String, ids As String())
+                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size)
+                      AddLabel(name, 24, y, 330, 22, False, 10, True)
+                      Dim size = AddLabel(If(ids.Length = 0, "", If(left = 0, Lang.T("Έτοιμο", "Ready"), Fmt.Bytes(left))), 360, y, 156, 22, True)
+                      size.TextAlign = ContentAlignment.TopRight
+                      AddLabel(models, 24, y + 23, 492, 20, True, 9)
+                      y += 56
+                  End Sub
+        Dim base = Cleaner.Needs(New CleanOptions With {.Quality = "fast", .Faces = True}, gpu)
+        Dim no = Lang.T("Θέλει ισχυρότερη κάρτα γραφικών", "Needs a stronger graphics card")
+        row(Lang.T("Γρήγορη και πρόσωπα", "Fast and faces"), "4xNomos8kSC · CodeFormer", base)
+        row(Lang.T("Καθαρή", "Clean"), If(plan.Seed = "", no, Asset.ById(If(plan.Seed = "", "nomos", plan.Seed)).Title), If(plan.Seed = "", {}, {plan.Seed, "seedvae"}))
+        row(Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), If(plan.Draw = "", no, Asset.ById(If(plan.Draw = "", "nomos", plan.Draw)).Title & " · Lightning"), If(plan.Draw = "", {}, {plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"}))
+        AddLabel(If(LocalMindModels.IsLocalMind(LocalMindModels.Folder), Lang.T("Βρέθηκε το LocalMind: όσα μοντέλα έχει ήδη χρησιμοποιούνται από εκεί.", "LocalMind was found: the models it already has are used from there."),
+                    Lang.T("Αν έχεις το LocalMind, διάλεξε τον φάκελό του στις ρυθμίσεις για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind, choose its folder in the settings so that its models are not downloaded again.")), 24, y + 8, 492, 44, True, 9)
+        Dim everything = ModelPlan.Everything(gpu), total = Asset.Missing(everything).Sum(Function(a) a.Size)
+        If total > 0 Then
+            Dim all = AddButton(Lang.T("Κατέβασέ τα όλα", "Download all") & $" ({Fmt.Bytes(total)})", Look.Primary, DialogResult.None)
+            AddHandler all.Click, Sub() Fetch(everything)
+            If Asset.Missing(base).Count > 0 AndAlso plan.Seed <> "" Then
+                Dim some = AddButton(Lang.T("Μόνο τη Γρήγορη", "Only Fast"), Look.Normal, DialogResult.None)
+                AddHandler some.Click, Sub() Fetch(base)
+            End If
+        End If
+        AddButton(If(total > 0, Lang.T("Αργότερα", "Later"), "OK"), Look.Normal, DialogResult.Cancel)
+    End Sub
+
+    Private Sub Fetch(ids As String())
+        Using d As New DownloadDialog(ids)
+            If d.ShowDialog(Me) = DialogResult.OK Then
+                DialogResult = DialogResult.OK
+            ElseIf d.Failure IsNot Nothing Then
+                MsgDialog.Fail(Me, Lang.T("Η λήψη δεν ολοκληρώθηκε", "The download did not finish"), d.Failure.Message)
+            End If
+        End Using
+    End Sub
+End Class
+
+''' <summary>Turns the server for phones on and off and shows the QR code.</summary>
+Public Class PhoneDialog
+    Inherits DialogBase
+
+    Private ReadOnly _set As AppSettings, _server As PhoneServer
+    Private ReadOnly _qr As New PictureBox With {.SizeMode = PictureBoxSizeMode.Zoom, .BackColor = Color.White}
+    Private ReadOnly _on As New Switch(Lang.T("Χρήση από το κινητό", "Use from the phone")), _start As New Switch(Lang.T("Να ανοίγει μαζί με το ZoomClear", "Turn on when ZoomClear starts"))
+    Private ReadOnly _address As New Choice
+    Private ReadOnly _text As Label, _key As Label
+    Private _busy As Boolean
+
+    Public Sub New(settings As AppSettings, server As PhoneServer)
+        MyBase.New(Lang.T("ZoomClear στο κινητό", "ZoomClear on the phone"), 640, 436)
+        _set = settings
+        _server = server
+        _qr.Bounds = New Rectangle(Dip(24), Dip(24), Dip(272), Dip(272))
+        Body.Controls.Add(_qr)
+        Dim place = Sub(c As Control, y As Integer, h As Integer)
+                        c.Bounds = New Rectangle(Dip(320), Dip(y), Dip(296), Dip(h))
+                        Body.Controls.Add(c)
+                    End Sub
+        place(_on, 22, 30)
+        place(_start, 58, 30)
+        _text = AddLabel("", 320, 98, 296, 108, True)
+        place(_address, 212, 36)
+        _key = AddLabel("", 320, 258, 296, 24, False, 10, True)
+        Dim wall As New Btn(Lang.T("Δεν ανοίγει στο κινητό;", "Does it not open on the phone?"), "shield")
+        wall.Location = New Point(Dip(24), Dip(312))
+        Body.Controls.Add(wall)
+        Dim fresh As New Btn(Lang.T("Νέος κωδικός", "New key"), "undo")
+        fresh.Location = New Point(Dip(616) - fresh.Width, Dip(312))
+        Body.Controls.Add(fresh)
+        AddButton(Lang.T("Κλείσιμο", "Close"), Look.Primary, DialogResult.Cancel)
+        _start.IsOn = settings.PhoneAtStart
+        AddHandler _on.Changed, Async Sub() Await Turn(_on.IsOn)
+        AddHandler _start.Changed, Sub()
+                                       _set.PhoneAtStart = _start.IsOn
+                                       _set.Save()
+                                   End Sub
+        AddHandler _address.Changed, Sub() Show_()
+        AddHandler wall.Click, Sub() OpenWall()
+        AddHandler fresh.Click, Async Sub()
+                                    _set.PhoneKey = AppSettings.NewKey()
+                                    _set.Save()
+                                    If _server.IsRunning Then Await Turn(True)
+                                    Show_()
+                                End Sub
+        For Each ip In PhoneServer.Addresses() : _address.Add(ip, $"{ip}:{settings.PhonePort}") : Next
+        Show_()
+    End Sub
+
+    Protected Overrides Async Sub OnShown(e As EventArgs)
+        MyBase.OnShown(e)
+        ' whoever opens this window wants to use the phone
+        If Program.SelfTest Is Nothing AndAlso Not _server.IsRunning Then Await Turn(True)
+    End Sub
+
+    Friend Async Function Turn(on_ As Boolean) As Threading.Tasks.Task
+        If _busy Then Return
+        _busy = True
+        Dim failure As Exception = Nothing
+        Try
+            If on_ Then Await _server.StartAsync(_set.PhonePort, _set.PhoneKey) Else Await _server.StopAsync()
+        Catch ex As Exception
+            failure = ex
+        End Try
+        _busy = False
+        If IsDisposed Then Return
+        Show_()
+        If failure IsNot Nothing Then _text.Text = failure.Message
+    End Function
+
+    Private Sub Show_()
+        _on.IsOn = _server.IsRunning
+        If _address.Value = "" AndAlso PhoneServer.Addresses().Count > 0 Then _address.Value = PhoneServer.Addresses()(0)
+        Dim ready = _server.IsRunning AndAlso _address.Value <> ""
+        _address.Visible = ready
+        _key.Visible = ready
+        _key.Text = Lang.T("Κωδικός: ", "Key: ") & _set.PhoneKey
+        _text.Text = If(ready, Lang.T("Σκάναρε τον κωδικό QR με την κάμερα του κινητού. Κινητό και υπολογιστής πρέπει να είναι στο ίδιο Wi-Fi. Το AI τρέχει εδώ, στον υπολογιστή.", "Scan the QR code with the phone's camera. Phone and PC must be on the same Wi-Fi. The AI runs here, on the PC."),
+                        If(_server.IsRunning, Lang.T("Ο υπολογιστής δεν είναι συνδεδεμένος σε δίκτυο.", "This PC is not connected to a network."), Lang.T("Άνοιξέ το για να στέλνεις φωτογραφίες από το κινητό. Λειτουργεί μόνο στο δικό σου δίκτυο και θέλει τον κωδικό.", "Turn it on to send photos from the phone. It only works in your own network and needs the key.")))
+        _qr.Image?.Dispose()
+        _qr.Image = Nothing
+        _qr.BackColor = If(ready, Color.White, Theme.Raised)
+        If Not ready Then Return
+        Using gen As New QRCodeGenerator, data = gen.CreateQrCode(_server.Link(_address.Value), QRCodeGenerator.ECCLevel.M), code As New PngByteQRCode(data), ms As New MemoryStream(code.GetGraphic(12)), b As New Bitmap(ms)
+            _qr.Image = New Bitmap(b)
+        End Using
+    End Sub
+
+    Private Sub OpenWall()
+        If Not MsgDialog.Ask(Me, Lang.T("Τείχος προστασίας των Windows", "Windows Firewall"), Lang.T($"Αν η σελίδα δεν ανοίγει στο κινητό, συνήθως τη σταματά το τείχος προστασίας. Να επιτραπεί η θύρα {_set.PhonePort} για συσκευές του δικτύου σου; Τα Windows θα ζητήσουν άδεια διαχειριστή.", $"When the page does not open on the phone, the firewall usually stops it. Allow port {_set.PhonePort} for devices in your network? Windows will ask for administrator permission."), Lang.T("Να επιτραπεί", "Allow")) Then Return
+        Const Rule As String = "ZoomClear phone"
+        Try
+            Using p = Process.Start(New ProcessStartInfo("cmd.exe", $"/c netsh advfirewall firewall delete rule name=""{Rule}"" >nul 2>&1 & netsh advfirewall firewall add rule name=""{Rule}"" dir=in action=allow protocol=TCP localport={_set.PhonePort} remoteip=localsubnet") With {.UseShellExecute = True, .Verb = "runas", .WindowStyle = ProcessWindowStyle.Hidden})
+                p.WaitForExit(20000)
+                _text.Text = If(p.HasExited AndAlso p.ExitCode = 0, Lang.T("Επιτράπηκε. Δοκίμασε ξανά από το κινητό.", "Allowed. Try again from the phone."), Lang.T("Ο κανόνας δεν προστέθηκε.", "The rule was not added."))
+            End Using
+        Catch ex As System.ComponentModel.Win32Exception
+            _text.Text = Lang.T("Δεν δόθηκε άδεια διαχειριστή.", "Administrator permission was not given.")
+        End Try
+    End Sub
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then _qr.Image?.Dispose()
+        MyBase.Dispose(disposing)
+    End Sub
+End Class
+
+Public Class SettingsDialog
+    Inherits DialogBase
+
+    Private ReadOnly _lang As New Choice, _theme As New Choice, _device As New Choice
+    Private ReadOnly _port As New TextBox
+    Private ReadOnly _mind As Label
+    Private ReadOnly _set As AppSettings
+    Private _folder As String
+
+    Public Sub New(settings As AppSettings)
+        MyBase.New(Lang.T("Ρυθμίσεις", "Settings"), 580, 470)
+        _set = settings
+        _folder = LocalMindModels.Folder
+        Row(20, Lang.T("Συσκευή", "Device"), _device)
+        _device.Add("auto", Lang.T("Αυτόματα (προτείνεται)", "Automatic (recommended)"))
+        For Each g In Gpu.List() : _device.Add("gpu:" & g.Name, $"{g.Name} ({g.VramGb:0.#} GB)") : Next
+        _device.Add("cpu", Lang.T("Επεξεργαστής (αργό)", "Processor (slow)"))
+        _device.Value = settings.Device
+        Row(70, Lang.T("Γλώσσα", "Language"), _lang)
+        _lang.Add("el", "Ελληνικά") : _lang.Add("en", "English")
+        _lang.Value = If(Lang.Greek, "el", "en")
+        Row(120, Lang.T("Εμφάνιση", "Appearance"), _theme)
+        _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
+        _theme.Value = If(settings.Dark, "dark", "light")
+
+        AddLabel("LocalMind", 24, 177, 170, 24, False, 9.5F, True)
+        _mind = AddLabel("", 200, 178, 250, 22, True, 9)
+        _mind.AutoEllipsis = True
+        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(170)}
+        pick.Left = Dip(556) - pick.Width
+        _mind.Width = pick.Left - Dip(210)
+        AddHandler pick.Click, Sub() ChooseMind()
+        Body.Controls.Add(pick)
+        AddLabel(Lang.T("Μοντέλα που έχει ήδη το LocalMind χρησιμοποιούνται από εκεί.", "Models that LocalMind already has are used from there."), 200, 208, 356, 22, True, 8.5F)
+        ShowMind()
+
+        AddLabel(Lang.T("Θύρα για το κινητό", "Port for the phone"), 24, 247, 170, 24, False, 9.5F, True)
+        _port.Text = settings.PhonePort.ToString() : _port.BorderStyle = BorderStyle.FixedSingle : _port.BackColor = Theme.Raised : _port.ForeColor = Theme.Ink : _port.Font = Theme.F(10) : _port.MaxLength = 5
+        _port.Bounds = New Rectangle(Dip(200), Dip(244), Dip(90), Dip(28))
+        Body.Controls.Add(_port)
+
+        AddLabel(Lang.T("Μοντέλα AI", "AI models"), 24, 299, 170, 24, False, 9.5F, True)
+        Dim used = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
+        AddLabel(Fmt.Bytes(used), 200, 300, 100, 22, True, 9)
+        Dim models As New Btn(Lang.T("Λήψη", "Download"), "export") With {.Top = Dip(292)}
+        Dim open_ As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(292)}
+        Dim log_ As New Btn("", "info") With {.Top = Dip(292)}
+        log_.Left = Dip(556) - log_.Width : open_.Left = log_.Left - Dip(8) - open_.Width : models.Left = open_.Left - Dip(8) - models.Width
+        AddHandler models.Click, Sub()
+                                     Using d As New ModelsDialog(Gpu.Choose(_device.Value)) : d.ShowDialog(Me) : End Using
+                                 End Sub
+        AddHandler open_.Click, Sub() Shell_.Open(Paths.Tools)
+        AddHandler log_.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
+        Dim tip As New ToolTip
+        tip.SetToolTip(log_, Lang.T("Αρχείο καταγραφής", "Log file"))
+        Body.Controls.AddRange({models, open_, log_})
+        AddLabel("ZoomClear " & Updater.Current().ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 358, 532, 22, True, 9)
+        AddButton(Lang.T("Αποθήκευση", "Save"), Look.Primary, DialogResult.OK)
+        AddButton(Lang.T("Άκυρο", "Cancel"), Look.Normal, DialogResult.Cancel)
+    End Sub
+
+    Private Sub Row(y As Integer, caption As String, c As Choice)
+        AddLabel(caption, 24, y + 7, 172, 24, False, 9.5F, True)
+        c.Bounds = New Rectangle(Dip(200), Dip(y), Dip(356), Dip(36))
+        Body.Controls.Add(c)
+    End Sub
+
+    Private Sub ShowMind()
+        _mind.Text = If(LocalMindModels.IsLocalMind(_folder), _folder, Lang.T("Δεν έχει οριστεί", "Not set"))
+    End Sub
+
+    Private Sub ChooseMind()
+        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind (εκεί που είναι το LocalMind.exe)", "LocalMind's folder (where LocalMind.exe is)")}
+            If _folder <> "" Then d.InitialDirectory = _folder
+            If d.ShowDialog(Me) <> DialogResult.OK Then Return
+            Dim f = d.SelectedPath
+            If Path.GetFileName(f).Equals("Models", StringComparison.OrdinalIgnoreCase) Then f = Path.GetDirectoryName(f)
+            If Not LocalMindModels.IsLocalMind(f) Then
+                MsgDialog.Info(Me, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe και τον φάκελο Models.", "Choose the folder that contains LocalMind.exe and the Models folder."))
+                Return
+            End If
+            _folder = f
+            ShowMind()
+        End Using
+    End Sub
+
+    ''' <summary>True when the window has to be built again.</summary>
+    Public Function Apply() As Boolean
+        Dim again = (_lang.Value = "el") <> Lang.Greek OrElse (_theme.Value = "dark") <> Theme.Dark OrElse _device.Value <> _set.Device
+        _set.Device = _device.Value
+        _set.Language = _lang.Value
+        _set.Dark = _theme.Value = "dark"
+        _set.LocalMindFolder = _folder
+        LocalMindModels.Folder = _folder
+        Dim p As Integer
+        If Integer.TryParse(_port.Text, p) AndAlso p >= 1024 AndAlso p <= 65535 Then _set.PhonePort = p
+        _set.Save()
+        Return again
+    End Function
+End Class

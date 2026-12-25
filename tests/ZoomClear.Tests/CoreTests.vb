@@ -1,0 +1,212 @@
+Imports System.IO
+Imports System.Text
+Imports ImageMagick
+Imports Xunit
+
+Public Module Make
+    Public Function Photo(name As String) As String
+        Return Path.Combine(AppContext.BaseDirectory, "photos", name)
+    End Function
+
+    Public Function Gradient(w As Integer, h As Integer) As Pic
+        Dim p As New Pic(w, h)
+        For y = 0 To h - 1
+            For x = 0 To w - 1
+                Dim i = (y * w + x) * 3
+                p.D(i) = CByte(x * 200 \ w) : p.D(i + 1) = CByte(y * 255 \ h) : p.D(i + 2) = CByte(((x \ 8 + y \ 8) And 1) * 120 + 60)
+            Next
+        Next
+        Return p
+    End Function
+End Module
+
+Public Class SpotTests
+    <Fact>
+    Public Sub A_frame_drawn_backwards_and_outside_is_put_right()
+        Dim s = New Spot(90, 80, -40, -100).Inside(100, 100)
+        Assert.Equal((50, 0, 40, 80), (s.X, s.Y, s.W, s.H))
+    End Sub
+
+    <Fact>
+    Public Sub Surroundings_stay_inside_the_photo()
+        Dim s = New Spot(0, 90, 20, 10).Around(0.25, 16, 100, 100)
+        Assert.Equal((0, 74, 36, 26), (s.X, s.Y, s.W, s.H))
+    End Sub
+
+    <Fact>
+    Public Sub Large_spots_get_a_smaller_scale()
+        Assert.Equal(8, Limits.BestScale(New Spot(0, 0, 200, 200), 8))
+        Assert.Equal(4, Limits.BestScale(New Spot(0, 0, 1500, 1000), 8))
+        Assert.True(Limits.TooLarge(New Spot(0, 0, 6000, 4000)))
+    End Sub
+
+    <Theory>
+    <InlineData(1000, 1024)> <InlineData(1025, 1024)> <InlineData(4000, 1024)> <InlineData(2000, 512)>
+    Public Sub Parts_cover_everything_and_overlap(length As Integer, size As Integer)
+        Dim p = Cleaner.Parts(length, size, 96)
+        Assert.Equal(0, p(0))
+        If length > size Then Assert.Equal(length - size, p.Last())
+        For i = 1 To p.Length - 1 : Assert.InRange(p(i) - p(i - 1), 1, size - 96) : Next
+    End Sub
+
+    <Theory>
+    <InlineData(400, 300, 16)> <InlineData(3000, 400, 16)> <InlineData(4000, 4000, 8)>
+    Public Sub The_drawing_size_fits_the_model(w As Integer, h As Integer, gb As Double)
+        Dim s = Cleaner.DrawSize(w, h, gb)
+        Assert.Equal(0, s.W Mod 32) : Assert.Equal(0, s.H Mod 32)
+        Assert.InRange(CLng(s.W) * s.H, 700000L, 2300000L)
+    End Sub
+End Class
+
+Public Class ModelTests
+    <Theory>
+    <InlineData(15.6, "seed7b", "noct")> <InlineData(16, "seed7b", "noct")> <InlineData(24, "seed7b", "noct")> <InlineData(12, "seed7b", "noct")>
+    <InlineData(8, "seed3b", "noct")> <InlineData(6, "seed3b", "qwenq4")> <InlineData(4, "seed3b", "")> <InlineData(0, "", "")>
+    Public Sub Models_follow_the_memory_of_the_card(gb As Double, seed As String, draw As String)
+        Dim p = ModelPlan.ForVram(gb)
+        Assert.Equal((seed, draw), (p.Seed, p.Draw))
+    End Sub
+
+    <Fact>
+    Public Sub Every_needed_file_is_known()
+        For Each gb In {0, 4, 6, 8, 12, 16}
+            For Each name In {"NVIDIA GeForce RTX", "AMD Radeon"}
+                For Each id In ModelPlan.Everything(If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}))
+                    Assert.NotNull(Asset.ById(id))
+                Next
+            Next
+        Next
+        Assert.Equal(Asset.All.Length, Asset.All.Select(Function(a) a.Id).Distinct().Count())
+        For Each a In Asset.All : Assert.Matches("^[0-9a-f]{64}$", a.Sha256) : Next
+    End Sub
+
+    <Fact>
+    Public Sub Files_of_LocalMind_are_found_by_size()
+        Dim dir = Paths.NewTemp()
+        Try
+            Dim a = Asset.ById("lightning"), f = Path.Combine(dir, "Models", "Loras", "speed-qwen.safetensors")
+            Directory.CreateDirectory(Path.GetDirectoryName(f))
+            Using s = File.Create(f) : s.SetLength(a.Size) : End Using
+            LocalMindModels.Folder = dir
+            Assert.Equal(f, a.Target())
+            Assert.True(a.IsInstalled())
+            Assert.Null(LocalMindModels.Find(Asset.ById("noct")))
+        Finally
+            LocalMindModels.Folder = ""
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub The_script_names_every_part()
+        Dim files As New List(Of (Input As String, Output As String)) From {("C:\a b\in0.png", "C:\a b\out0.png"), ("C:\a b\in1.png", "C:\a b\out1.png")}
+        Dim t = SdEngine.SeedScript(files, "C:\m\dit.safetensors", "C:\m\vae.safetensors", False)
+        Assert.Contains("restore(""C:/a b/in1.png"", ""C:/a b/out1.png""", t)
+        Assert.Contains("output_path = saved1", t)
+        Assert.DoesNotContain(vbCr, t)
+    End Sub
+
+    <Fact>
+    Public Sub Progress_is_read_from_the_engine()
+        Assert.Equal(0.5, SdEngine.ReadProgress("  |====>   | 2/4 - 1.20s/it"), 3)
+        Assert.Equal(-1.0, SdEngine.ReadProgress("loading model"))
+    End Sub
+
+    <Fact>
+    Public Sub Versions_and_checksums()
+        Assert.True(UpdateLogic.IsNewer(UpdateLogic.ParseVersion("1.0.10"), New Version(1, 0, 9, 0)))
+        Assert.False(UpdateLogic.IsNewer(UpdateLogic.ParseVersion("1.0.0"), New Version(1, 0, 0, 0)))
+        Assert.Equal(New String("a"c, 64), UpdateLogic.HashFromSums(New String("A"c, 64) & "  ZoomClear-win-x64.zip" & vbCrLf, "ZoomClear-win-x64.zip"))
+    End Sub
+End Class
+
+Public Class MixingTests
+    <Fact>
+    Public Sub A_moved_picture_is_found_and_moved_back()
+        Dim a = ImageFiles.Load(Make.Photo("cat.jpg")).Resize(640, 426)
+        Dim moved = Mixing.MoveBack(a, New Mixing.Place With {.Dx = 0.012, .Dy = -0.008, .Zoom = 1.02})
+        Dim p = Mixing.Locate(moved, a)
+        Assert.InRange(p.Likeness, 0.97, 1.0001)
+        Assert.InRange(p.Dx, 0.006, 0.018) : Assert.InRange(p.Dy, -0.014, -0.002) : Assert.InRange(p.Zoom, 1.012, 1.028)
+    End Sub
+
+    <Fact>
+    Public Sub Another_picture_is_refused()
+        Dim a = ImageFiles.Load(Make.Photo("cat.jpg")).Resize(512, 512), b = ImageFiles.Load(Make.Photo("coffee.jpg")).Resize(512, 512)
+        Assert.False(Cleaner.SameThing(Mixing.Locate(a, b).Likeness, Mixing.ColorDistance(a, b)))
+        Assert.True(Cleaner.SameThing(Mixing.Locate(a, a).Likeness, Mixing.ColorDistance(a, a)))
+    End Sub
+
+    <Fact>
+    Public Sub Colours_are_matched()
+        Dim a = Make.Gradient(200, 150), b = a.Clone()
+        For i = 0 To b.D.Length - 1 Step 3 : b.D(i) = CByte(Math.Min(255, b.D(i) + 20)) : Next
+        Assert.InRange(Mixing.ColorDistance(a, Mixing.MatchColors(a, b)), 0, 1.5)
+    End Sub
+
+    <Fact>
+    Public Sub Putting_back_changes_only_the_spot()
+        Dim a = Make.Gradient(60, 40), white As New Pic(40, 40)
+        Array.Fill(white.D, CByte(255))
+        Dim r = Mixing.PutBack(a, New Spot(20, 10, 20, 20), white, 2)
+        Assert.Equal((120, 80), (r.W, r.H))
+        Assert.Equal(CByte(255), r.D((40 * 120 + 60) * 3))
+        Assert.Equal(a.Resize(120, 80).D.Take(120 * 3 * 19), r.D.Take(120 * 3 * 19))
+    End Sub
+End Class
+
+Public Class FileTests
+    <Theory>
+    <InlineData(MagickFormat.Jpeg, "a.jpg")> <InlineData(MagickFormat.Png, "a.png")> <InlineData(MagickFormat.WebP, "a.webp")> <InlineData(MagickFormat.Avif, "a.avif")>
+    <InlineData(MagickFormat.Jxl, "a.jxl")> <InlineData(MagickFormat.Tiff, "a.tif")> <InlineData(MagickFormat.Bmp, "a.bmp")> <InlineData(MagickFormat.Gif, "a.gif")>
+    <InlineData(MagickFormat.Psd, "a.psd")> <InlineData(MagickFormat.Tga, "a.tga")> <InlineData(MagickFormat.Jp2, "a.jp2")> <InlineData(MagickFormat.Exr, "a.exr")>
+    <InlineData(MagickFormat.Dds, "a.dds")> <InlineData(MagickFormat.Ppm, "a.ppm")> <InlineData(MagickFormat.Qoi, "a.qoi")> <InlineData(MagickFormat.Hdr, "a.hdr")>
+    Public Sub Opens_every_common_kind(f As MagickFormat, name As String)
+        Dim data As Byte()
+        Using m As New MagickImage(Make.Photo("cat.jpg")) : data = m.ToByteArray(f) : End Using
+        Dim p = ImageFiles.Load(data, name)
+        Assert.Equal((451, 300), (p.W, p.H))
+        Assert.InRange(Mixing.ColorDistance(p, ImageFiles.Load(Make.Photo("cat.jpg"))), 0, 6)
+        Assert.True(ImageFiles.IsPicture(name.ToUpperInvariant()))
+    End Sub
+
+    <Fact>
+    Public Sub Opens_heic_svg_and_raw_kinds()
+        For Each f In {MagickFormat.Heic, MagickFormat.Dng, MagickFormat.Cr2, MagickFormat.Cr3, MagickFormat.Nef, MagickFormat.Arw, MagickFormat.Orf, MagickFormat.Rw2, MagickFormat.Raf}
+            Assert.True(MagickNET.SupportedFormats.Any(Function(x) x.Format = f AndAlso x.SupportsReading), f.ToString())
+        Next
+        Dim p = ImageFiles.Load(Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='40' height='20' fill='#f00'/></svg>"), "a.svg")
+        Assert.True(p.W >= 40)
+        Assert.Equal((CByte(0), CByte(255)), (p.D(0), p.D(2)))
+    End Sub
+
+    <Fact>
+    Public Sub Turns_photos_the_right_way_up_and_fills_holes_with_white()
+        Using m As New MagickImage(MagickColors.Transparent, 30, 20)
+            Assert.Equal(CByte(255), ImageFiles.Load(m.ToByteArray(MagickFormat.Png), "a.png").D(0))
+        End Using
+        Using m As New MagickImage(MagickColors.Red, 30, 20)
+            Dim e As New ExifProfile
+            e.SetValue(ExifTag.Orientation, CUShort(6))
+            m.SetProfile(e)
+            m.Orientation = Orientation.RightTop
+            Dim p = ImageFiles.Load(m.ToByteArray(MagickFormat.Jpeg), "a.jpg")
+            Assert.Equal((20, 30), (p.W, p.H))
+        End Using
+    End Sub
+
+    <Theory>
+    <InlineData("push graphic-context", "a.mvg")> <InlineData("hello", "a.txt")> <InlineData("not a picture at all", "a.jpg")> <InlineData("", "a.png")>
+    Public Sub Refuses_what_is_not_a_picture(text As String, name As String)
+        Assert.ThrowsAny(Of Exception)(Sub() ImageFiles.Load(Encoding.UTF8.GetBytes(text), name))
+    End Sub
+
+    <Theory>
+    <InlineData("png")> <InlineData("jpg")> <InlineData("webp")> <InlineData("tif")>
+    Public Sub Saves_and_opens_again(kind As String)
+        Dim p = ImageFiles.Load(Make.Photo("cat.jpg"))
+        Dim q = ImageFiles.Load(ImageFiles.Encode(p, kind), "a." & kind)
+        Assert.Equal((p.W, p.H), (q.W, q.H))
+        If kind = "png" OrElse kind = "tif" Then Assert.Equal(p.D, q.D)
+    End Sub
+End Class

@@ -1,0 +1,150 @@
+Imports System.Drawing
+Imports System.IO
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+''' <summary>
+''' ZoomClear.exe --selftest [folder for results] [folder with photos]: downloads the engine for PCs without a graphics card and
+''' the small models, cleans a spot like a user would, and takes pictures of every window. Used by the automatic build.
+''' </summary>
+Public Module Tester
+    Private _out As String
+    Private _failed As Integer
+
+    Private Sub Say(ok As Boolean, text As String)
+        If Not ok Then _failed += 1
+        File.AppendAllText(Path.Combine(_out, "selftest.txt"), If(ok, "ok    ", "FAIL  ") & text & Environment.NewLine)
+    End Sub
+
+    Public Function Run(outDir As String, photos As String, opts As String()) As Integer
+        _out = Path.GetFullPath(outDir)
+        Directory.CreateDirectory(_out)
+        ' a PC without a card tries the models of small cards
+        ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
+        Try
+            Dim ids = Cleaner.Needs(New CleanOptions With {.Quality = "clean", .Faces = True}, Nothing)
+            Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+            Say(Asset.Missing(ids).Count = 0, "models downloaded")
+        Catch ex As Exception
+            Say(False, ex.ToString())
+        End Try
+        For Each look In {(True, True), (False, False)}
+            Theme.Dark = look.Item1
+            Lang.Greek = look.Item2
+            Dim tag = If(look.Item1, "dark-el", "light-en")
+            Try
+                Windows(tag, photos, look.Item1)
+            Catch ex As Exception
+                Say(False, "windows " & tag & ": " & ex.ToString())
+            End Try
+        Next
+        Return If(_failed = 0, 0, 2)
+    End Function
+
+    Private Sub Wait(ms As Integer)
+        Dim t = Stopwatch.StartNew()
+        While t.ElapsedMilliseconds < ms
+            Application.DoEvents()
+            Thread.Sleep(10)
+        End While
+    End Sub
+
+    Private Sub Shot(f As Form, name As String)
+        Wait(500)
+        Using b As New Bitmap(f.Width, f.Height)
+            f.DrawToBitmap(b, New Rectangle(Point.Empty, b.Size))
+            b.Save(Path.Combine(_out, name & ".png"))
+        End Using
+        CheckLayout(f, name)
+    End Sub
+
+    ''' <summary>Finds controls that stick out of their parent, overlap, or have text that does not fit.</summary>
+    Private Sub CheckLayout(c As Control, name As String)
+        Dim shown = c.Controls.Cast(Of Control).Where(Function(k) k.Visible AndAlso k.Width > 0 AndAlso k.Height > 0).ToList()
+        For Each k In shown
+            Dim id = $"{name}: {k.GetType().Name} '{k.Text}'"
+            If k.Left < -1 OrElse k.Top < -1 OrElse k.Right > c.ClientSize.Width + 1 OrElse k.Bottom > c.ClientSize.Height + 1 Then Say(False, id & $" sticks out {k.Bounds} of {c.ClientSize}")
+            If TypeOf k Is Btn AndAlso k.Text <> "" AndAlso Not TypeOf k Is Choice Then
+                Dim b = DirectCast(k, Btn)
+                If TextWidth(b.Text, b.Font) + If(b.IconName Is Nothing, 0, Dip(b.IconSize + 8)) > b.Width - Dip(8) Then Say(False, id & " text is cut")
+            End If
+            If TypeOf k Is Label AndAlso k.Text <> "" AndAlso Not DirectCast(k, Label).AutoEllipsis Then
+                Dim need = TextRenderer.MeasureText(k.Text, k.Font, New Size(k.Width, 9999), TextFormatFlags.WordBreak)
+                If need.Height > k.Height + Dip(4) Then Say(False, id & $" needs {need.Height} px, has {k.Height}")
+            End If
+            CheckLayout(k, name)
+        Next
+        For i = 0 To shown.Count - 1
+            For j = i + 1 To shown.Count - 1
+                If shown(i).Bounds.IntersectsWith(shown(j).Bounds) Then Say(False, $"{name}: {shown(i).GetType().Name} '{shown(i).Text}' overlaps {shown(j).GetType().Name} '{shown(j).Text}'")
+            Next
+        Next
+    End Sub
+
+    Private Function Finish(t As Task, seconds As Integer) As Boolean
+        Dim clock = Stopwatch.StartNew()
+        While Not t.IsCompleted AndAlso clock.Elapsed.TotalSeconds < seconds : Wait(50) : End While
+        Return t.IsCompleted
+    End Function
+
+    Private Sub Windows(tag As String, photos As String, full As Boolean)
+        Dim settings As New AppSettings With {.WindowW = Dip(1280), .WindowH = Dip(820), .Device = "cpu", .PhoneKey = "ABCD2345"}
+        Dim phone = Program.MakePhone(settings)
+        Using f As New MainForm(settings, phone)
+            f.Show()
+            Shot(f, tag & "-0-empty")
+            Finish(f.OpenAsync(Path.Combine(photos, "cat.jpg")), 30)
+            Say(f.Photo IsNot Nothing AndAlso f.Photo.W = 451, "photo opened")
+            Shot(f, tag & "-1-photo")
+            f.TestSpot(New Spot(150, 60, 160, 110))
+            f.TestOptions("max", 4)
+            Shot(f, tag & "-2-spot")
+            f.TestSpot(New Spot(170, 90, 40, 40))
+            Shot(f, tag & "-3-small-spot")
+            If full Then
+                For Each job In {(New Spot(150, 60, 160, 110), "fast", 4), (New Spot(170, 80, 64, 64), "clean", 2), (New Spot(170, 80, 40, 40), "fast", 8)}
+                    f.TestSpot(job.Item1)
+                    f.TestOptions(job.Item2, job.Item3)
+                    Dim run_ = f.CleanAsync(False)
+                    Wait(2500)
+                    If job.Item2 = "clean" Then Shot(f, tag & "-4-working")
+                    Dim ok = Finish(run_, 1500) AndAlso run_.IsCompletedSuccessfully AndAlso run_.Result
+                    Dim r = f.TestResult
+                    Say(ok AndAlso r.Picture.W = job.Item1.W * job.Item3 AndAlso r.Picture.H = job.Item1.H * job.Item3, $"{job.Item2} {job.Item3}x of {job.Item1.W} x {job.Item1.H}: {If(ok, r.Seconds.ToString("0.0") & " s, likeness " & Mixing.Locate(r.Before, r.Picture).Likeness.ToString("0.000"), run_.Exception?.ToString())}")
+                    If Not ok Then Continue For
+                    Say(Mixing.Locate(r.Before, r.Picture).Likeness > 0.9, "still the same picture")
+                    Shot(f, tag & $"-5-{job.Item2}-{job.Item3}x")
+                    ImageFiles.Save(r.Before, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-before.png"))
+                    ImageFiles.Save(r.Picture, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-after.png"))
+                Next
+                Finish(f.OpenAsync(Path.Combine(photos, "officers.jpg")), 30)
+                If f.Photo.W > 1000 Then
+                    f.TestSpot(New Spot(0, 0, 320, 320).Inside(f.Photo.W, f.Photo.H))
+                End If
+                Dim target = Path.Combine(_out, "saved.jpg")
+                If f.TestResult IsNot Nothing Then f.SaveResult(target) : Say(File.Exists(target), "saved")
+            End If
+            f.Size = f.MinimumSize
+            f.TestOptions("max", 4)
+            Shot(f, tag & "-6-smallest-window")
+            Dim gpu_ As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
+            ModelPlan.Forced = Nothing
+            Using d As New PhoneDialog(settings, phone)
+                d.Show(f)
+                Shot(d, tag & "-7-phone-off")
+                Finish(d.Turn(True), 20)
+                Say(phone.IsRunning, "phone server runs")
+                Shot(d, tag & "-8-phone-on")
+            End Using
+            Finish(phone.StopAsync(), 10)
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_), "10-models")}
+                Using d.Item1
+                    d.Item1.Show(f)
+                    Shot(d.Item1, tag & "-" & d.Item2)
+                End Using
+            Next
+            ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
+        End Using
+    End Sub
+End Module

@@ -1,0 +1,1 @@
+Sharpen this photo. Remove the blur, noise and compression artifacts. Keep everything else unchanged.

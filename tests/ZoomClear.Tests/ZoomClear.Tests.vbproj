@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ZoomClear</RootNamespace>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1416;BC42353;BC42105</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\ZoomClear\Core\*.vb" LinkBase="Core" />
+    <EmbeddedResource Include="..\..\ZoomClear\Core\phone.html" LogicalName="phone.html" />
+    <EmbeddedResource Include="..\..\ZoomClear\Core\icon.png" LogicalName="icon.png" />
+    <None Include="..\photos\*" LinkBase="photos" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
