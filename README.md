@@ -4,7 +4,7 @@
 
 Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× and removes noise, blur and JPEG marks. Everything runs on your own PC; photos are never uploaded.
 
-![A photo with a frame, the spot before, and after](docs/screenshots/1-kingfisher.jpg)
+![The head of a bird before and after, with the whole photo in the corner](docs/screenshots/1-kingfisher.jpg)
 
 *A 130 × 100 pixel spot of a small photo: as it is, and 8× larger with the quality Flawless.*
 
@@ -16,7 +16,7 @@ Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× a
 
 | Choose the spot | From the phone |
 | --- | --- |
-| ![A frame around the head of a bird](docs/screenshots/6-choose-the-spot.png) | ![QR code for the phone](docs/screenshots/7-phone.png) |
+| ![A frame around the head of a bird](docs/screenshots/6-choose-the-spot.png) | ![QR code for the phone](docs/phone.png) |
 
 The detail is drawn by the AI, so it looks right but is not proof of what was really there.
 
