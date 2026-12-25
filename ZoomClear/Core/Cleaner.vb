@@ -107,11 +107,13 @@ Public Class Cleaner
             If o.Quality = "max" AndAlso o.DetailAmount > 0 Then
                 Dim t4 = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail")
                 say(t4, extra, 0.02)
-                Dim drawn = Redraw(done, folder, Sub(f) say(t4, extra, 0.1 + 0.85 * f), ct)
+                Dim changed = 0.0
+                Dim drawn = Redraw(done, folder, changed, Sub(f) say(t4, extra, 0.1 + 0.85 * f), ct)
                 If drawn Is Nothing Then
                     notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το αποτέλεσμα χωρίς «Μέγιστη λεπτομέρεια».", "The AI changed what the photo shows, so the result without ""Maximum detail"" was kept."))
                 Else
                     done = Mixing.Blend(done, drawn, o.DetailAmount)
+                    If changed > 0.01 Then notes.Add(Lang.T("Το AI πρόσθεσε κάτι που δεν υπήρχε. Σε εκείνα τα σημεία κράτησα την καθαρισμένη φωτογραφία.", "The AI added something that was not there. Those places were taken from the cleaned photo."))
                 End If
             End If
 
@@ -206,7 +208,7 @@ Public Class Cleaner
     End Function
 
     ''' <summary>Nothing when the redrawn picture no longer shows the same thing.</summary>
-    Private Function Redraw(p As Pic, folder As String, progress As Action(Of Double), ct As CancellationToken) As Pic
+    Private Function Redraw(p As Pic, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim size = DrawSize(p.W, p.H, _engine.VramGb)
         Dim i = Path.Combine(folder, "draw-in.png"), o = Path.Combine(folder, "draw-out.png")
         Dim input = Fit(p, size.W, size.H)
@@ -216,7 +218,10 @@ Public Class Cleaner
         Dim place = Mixing.Locate(input, drawn), far = Mixing.ColorDistance(input, drawn)
         Log.Write($"Redrawn picture: likeness {place.Likeness:0.000}, colours {far:0.0}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
         If Not SameThing(place.Likeness, far) Then Return Nothing
-        Return Fit(Mixing.MatchColors(input, Mixing.MoveBack(drawn, place)), p.W, p.H)
+        Dim checked = Mixing.Guard(input, Mixing.MatchColors(input, Mixing.MoveBack(drawn, place)), changed)
+        Log.Write($"Changed places taken back: {changed * 100:0.0} %")
+        If changed > 0.3 Then Return Nothing
+        Return Fit(checked, p.W, p.H)
     End Function
 
     Public Shared Function SameThing(likeness As Double, colors As Double) As Boolean

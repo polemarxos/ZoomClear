@@ -108,6 +108,64 @@ Public Module Mixing
         Return s / x.D.Length
     End Function
 
+    ''' <summary>
+    ''' Looks for places where the redrawn picture shows something that was not there (letters, objects, a missing part). Sharper
+    ''' detail stays within the light and dark that the photo has right there; something new is darker, lighter or of another
+    ''' colour. Those places are taken from a again. share says how much of the picture that was, 0 to 1.
+    ''' </summary>
+    Public Function Guard(a As Pic, drawn As Pic, ByRef share As Double) As Pic
+        Const Near As Integer = 3, Edge As Integer = 4
+        Dim k = 96.0 / Math.Max(a.W, a.H)
+        Dim w = Math.Max(8, CInt(a.W * k)), h = Math.Max(8, CInt(a.H * k))
+        Dim la = a.Resize(w, h), lb = drawn.Resize(w, h)
+        Dim odd(w * h - 1) As Single, total = 0.0
+        For y = 0 To h - 1
+            For x = 0 To w - 1
+                Dim most = 0
+                For c = 0 To 2
+                    Dim lo = 255, hi = 0
+                    For j = Math.Max(0, y - Near) To Math.Min(h - 1, y + Near)
+                        For i = Math.Max(0, x - Near) To Math.Min(w - 1, x + Near)
+                            Dim q = CInt(la.D((j * w + i) * 3 + c))
+                            If q < lo Then lo = q
+                            If q > hi Then hi = q
+                        Next
+                    Next
+                    Dim v = CInt(lb.D((y * w + x) * 3 + c))
+                    most = Math.Max(most, Math.Max(lo - v, v - hi))
+                Next
+                odd(y * w + x) = Math.Clamp((most - 16) / 10.0F, 0.0F, 1.0F)
+                total += odd(y * w + x)
+            Next
+        Next
+        If total = 0 Then share = 0 : Return drawn
+        ' a little further on every side: the edges of a new thing belong to it
+        Dim wide(w * h - 1) As Single
+        For y = 0 To h - 1
+            For x = 0 To w - 1
+                If odd(y * w + x) = 0 Then Continue For
+                For j = Math.Max(0, y - Edge) To Math.Min(h - 1, y + Edge)
+                    For i = Math.Max(0, x - Edge) To Math.Min(w - 1, x + Edge)
+                        Dim far = CSng(Math.Clamp(Edge + 1 - Math.Sqrt((i - x) * (i - x) + (j - y) * (j - y)), 0, 2) / 2)
+                        wide(j * w + i) = Math.Max(wide(j * w + i), odd(y * w + x) * far)
+                    Next
+                Next
+            Next
+        Next
+        share = wide.Sum() / wide.Length
+        Dim r As New Pic(a.W, a.H)
+        Parallel.For(0, a.H, Sub(y)
+                                 Dim v = Math.Clamp((y + 0.5) * h / a.H - 0.5, 0, h - 1.001), y0 = CInt(Math.Floor(v)), tv = CSng(v - y0)
+                                 For x = 0 To a.W - 1
+                                     Dim u = Math.Clamp((x + 0.5) * w / a.W - 0.5, 0, w - 1.001), x0 = CInt(Math.Floor(u)), tu = CSng(u - x0), q = y0 * w + x0
+                                     Dim m = (wide(q) * (1 - tu) + wide(q + 1) * tu) * (1 - tv) + (wide(q + w) * (1 - tu) + wide(q + w + 1) * tu) * tv
+                                     Dim i = (y * a.W + x) * 3
+                                     For c = 0 To 2 : r.D(i + c) = Pic.ToByte(drawn.D(i + c) + (CSng(a.D(i + c)) - drawn.D(i + c)) * m) : Next
+                                 Next
+                             End Sub)
+        Return r
+    End Function
+
     ''' <summary>The whole photo, enlarged by scale, with the cleaned spot in its place and soft edges.</summary>
     Public Function PutBack(photo As Pic, spot As Spot, result As Pic, scale As Integer) As Pic
         Dim r = If(scale = 1, photo.Clone(), photo.Resize(photo.W * scale, photo.H * scale))

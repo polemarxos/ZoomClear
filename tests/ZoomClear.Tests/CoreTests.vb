@@ -138,6 +138,25 @@ Public Class MixingTests
     End Sub
 
     <Fact>
+    Public Sub Invented_letters_are_taken_back()
+        ' a real case: the model wrote letters on the fur of the cat
+        Dim a = ImageFiles.Load(Make.Photo("mid.png")), b = ImageFiles.Load(Make.Photo("invented.png"))
+        Dim moved = Mixing.MatchColors(a, Mixing.MoveBack(b, Mixing.Locate(a, b))), share = 0.0
+        Dim r = Mixing.Guard(a, moved, share)
+        If Environment.GetEnvironmentVariable("SHOW") IsNot Nothing Then ImageFiles.Save(moved, "/tmp/moved.png") : ImageFiles.Save(r, "/tmp/guard.png")
+        Assert.InRange(share, 0.01, 0.6)
+        Dim before = moved.Crop(115, 75, 80, 110), after = r.Crop(115, 75, 80, 110), photo = a.Crop(115, 75, 80, 110)
+        Assert.True(Dark(photo) < 5 AndAlso Dark(before) > 150, $"{Dark(photo)} {Dark(before)}")
+        Assert.True(Dark(after) < Dark(before) * 0.1, Dark(after).ToString())
+        Mixing.Guard(a, a, share)
+        Assert.Equal(0.0, share)
+    End Sub
+
+    Private Shared Function Dark(p As Pic) As Integer
+        Return Enumerable.Range(0, p.W * p.H).Count(Function(i) Pic.Luma(p.D(i * 3), p.D(i * 3 + 1), p.D(i * 3 + 2)) < 85)
+    End Function
+
+    <Fact>
     Public Sub Colours_are_matched()
         Dim a = Make.Gradient(200, 150), b = a.Clone()
         For i = 0 To b.D.Length - 1 Step 3 : b.D(i) = CByte(Math.Min(255, b.D(i) + 20)) : Next
