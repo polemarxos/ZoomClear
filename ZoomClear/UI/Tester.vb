@@ -121,12 +121,21 @@ Public Module Tester
                     ImageFiles.Save(r.Before, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-before.png"))
                     ImageFiles.Save(r.Picture, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-after.png"))
                 Next
+                Dim target = Path.Combine(_out, "saved.jpg"), last = f.TestResult
+                f.SaveResult(target)
+                Say(File.Exists(target) AndAlso ImageFiles.Load(target).W = last.Picture.W, "saved and opened again")
+                Dim whole = Mixing.PutBack(f.Photo, last.Spot, last.Picture, 2)
+                ImageFiles.Save(whole, Path.Combine(_out, "put-back.jpg"))
                 Finish(f.OpenAsync(Path.Combine(photos, "officers.jpg")), 30)
-                If f.Photo.W > 1000 Then
-                    f.TestSpot(New Spot(0, 0, 320, 320).Inside(f.Photo.W, f.Photo.H))
-                End If
-                Dim target = Path.Combine(_out, "saved.jpg")
-                If f.TestResult IsNot Nothing Then f.SaveResult(target) : Say(File.Exists(target), "saved")
+                Using nets As New Nets(-1)
+                    Dim one = FaceFinder.Find(nets, f.Photo, CancellationToken.None).OrderByDescending(Function(q) q.W).FirstOrDefault()
+                    Say(one IsNot Nothing, "a face was found")
+                    f.TestSpot(New Spot(CInt(one.X - one.W * 0.4), CInt(one.Y - one.H * 0.4), CInt(one.W * 1.8), CInt(one.H * 1.8)).Inside(f.Photo.W, f.Photo.H))
+                End Using
+                f.TestOptions("fast", 2)
+                Dim face_ = f.CleanAsync(False)
+                Say(Finish(face_, 1500) AndAlso face_.IsCompletedSuccessfully AndAlso face_.Result AndAlso f.TestResult.FaceCount > 0, $"faces repaired: {f.TestResult?.FaceCount}, {f.TestResult?.Seconds:0.0} s" & If(face_.Exception Is Nothing, "", face_.Exception.ToString()))
+                Shot(f, tag & "-5-face")
             End If
             f.Size = f.MinimumSize
             f.TestOptions("max", 4)

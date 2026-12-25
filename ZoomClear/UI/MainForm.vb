@@ -232,6 +232,8 @@ Public Class MainForm
         _view.Locked = busy
         _job.Visible = busy
         _go.Visible = Not busy
+        _go.Kind = If(_view.ShowsResult, Look.Normal, Look.Primary)
+        _go.Invalidate()
         _go.Enabled = _photo IsNot Nothing AndAlso s.Usable AndAlso Not Limits.TooLarge(s)
         For Each b In {_save, _copy, _put} : b.Visible = _result IsNot Nothing AndAlso Not busy : Next
         _phoneBtn.Checked = _phone.IsRunning
