@@ -3,10 +3,11 @@ Imports System.Text.RegularExpressions
 
 ''' <summary>
 ''' LocalMind's own copy of stable-diffusion.cpp, run from its folder. For RTX 50 cards it is the CUDA 13 build, which the project
-''' itself does not publish. Used when it is not older than the version ZoomClear was made for and it has not failed here.
+''' itself does not publish. Used when it is not older than the version ZoomClear was tested with and it has not failed here.
 ''' </summary>
 Public Class LocalMindEngine
-    Public Const OldestVersion As Integer = 1307
+    ''' <summary>The build machine runs ZoomClear's jobs with this version (LocalMind's newest CUDA 13 build in December 2026).</summary>
+    Public Const OldestVersion As Integer = 1300
 
     Private Shared _told As String = ""
 
