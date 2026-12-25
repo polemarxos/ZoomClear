@@ -122,6 +122,39 @@ Public Class ModelTests
     End Sub
 
     <Fact>
+    Public Sub The_engine_of_LocalMind_is_used_from_its_folder()
+        Assert.Equal(1307, LocalMindEngine.VersionOf("master-1307-0a45f1e"))
+        Assert.Equal(1310, LocalMindEngine.VersionOf("engines-cuda13/sd-master-1310-abcdef1-r12-bin-win-cuda13-x64.zip"))
+        Assert.Equal(0, LocalMindEngine.VersionOf("master-0a45f1e"))
+        Dim dir = Paths.NewTemp(), card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
+        Dim mark = Path.Combine(Paths.Tools, "localmind-engine-failed.txt")
+        Try
+            Dim place = Path.Combine(dir, "Engine", "sd", "cuda13"), exe = Path.Combine(place, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"))
+            Directory.CreateDirectory(place) : Directory.CreateDirectory(Path.Combine(dir, "Models"))
+            File.WriteAllText(exe, "") : File.WriteAllText(Path.Combine(place, "version.txt"), "engines-cuda13/sd-master-1200-abcdef1-r9-bin-win-cuda13-x64.zip")
+            LocalMindModels.Folder = dir
+            Assert.Null(LocalMindEngine.Find())                                         ' too old
+            File.WriteAllText(Path.Combine(place, "version.txt"), "engines-cuda13/sd-master-1310-abcdef1-r12-bin-win-cuda13-x64.zip")
+            Assert.Null(LocalMindEngine.Find())                                         ' the CUDA files are missing
+            File.WriteAllText(Path.Combine(place, "cudart64_13.dll"), "")
+            For Each chosen In {dir, Path.Combine(dir, "Models")}
+                LocalMindModels.Folder = chosen
+                Assert.Equal(exe, LocalMindEngine.Find().Exe)
+            Next
+            Dim fast As New CleanOptions With {.Quality = "fast", .Faces = False}
+            Assert.Equal({"nomos"}, Cleaner.Needs(fast, card))
+            Assert.DoesNotContain("sd-cuda", Cleaner.Needs(fast, New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 16L << 30}))
+            LocalMindEngine.Find().MarkFailed()
+            Assert.Null(LocalMindEngine.Find())
+            Assert.Contains("sd-cuda", Cleaner.Needs(fast, card))
+        Finally
+            LocalMindModels.Folder = ""
+            If File.Exists(mark) Then File.Delete(mark)
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub The_script_names_every_part()
         Dim files As New List(Of (Input As String, Output As String)) From {("C:\a b\in0.png", "C:\a b\out0.png"), ("C:\a b\in1.png", "C:\a b\out1.png")}
         Dim t = SdEngine.SeedScript(files, "C:\m\dit.safetensors", "C:\m\vae.safetensors", False)

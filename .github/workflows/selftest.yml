@@ -41,6 +41,20 @@ jobs:
       - name: Larger screen for the pictures
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: The CUDA 13 engine of LocalMind
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $pwd 'selftest\LocalMind\Engine\sd\cuda13'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $a = gh release view engines-cuda13 -R polemarxos/LocalMind --json assets | ConvertFrom-Json | ForEach-Object assets | Where-Object name -like 'sd-*-bin-win-cuda13-x64.zip'
+          $a | Format-Table name, size, updatedAt | Out-String
+          $new = $a | Sort-Object updatedAt | Select-Object -Last 1
+          gh release download engines-cuda13 -R polemarxos/LocalMind -p $new.name -O engine.zip
+          Expand-Archive engine.zip $dir
+          Remove-Item engine.zip
+          Set-Content "$dir\version.txt" "engines-cuda13/$($new.name)"
       - name: Run
         shell: pwsh
         run: |

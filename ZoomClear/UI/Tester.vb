@@ -45,6 +45,26 @@ Public Module Tester
         Return If(_failed = 0, 0, 2)
     End Function
 
+    ''' <summary>The build put a real CUDA 13 engine of LocalMind into the pretended folder: it must do ZoomClear's jobs (here on the processor).</summary>
+    Private Sub LocalMindEngineWorks(photos As String, card As GpuInfo)
+        Dim e As New SdEngine(card)
+        Say(e.Shared_ IsNot Nothing AndAlso e.Shared_.Flavor = "cuda13" AndAlso e.Assets().Length = 0, "CUDA 13 engine of LocalMind found: " & e.Shared_?.Tag)
+        If e.Shared_ Is Nothing Then Return
+        Try
+            ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
+            Dim small = Path.Combine(_out, "lm-in.png"), big = Path.Combine(_out, "lm-fast.png"), clean = Path.Combine(_out, "lm-clean.png")
+            ImageFiles.Save(ImageFiles.Load(Path.Combine(photos, "cat.jpg")).Crop(170, 80, 64, 64), small)
+            Task.Run(Sub() e.Enlarge(small, big, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+            Say(ImageFiles.Load(big).W = 256, "LocalMind's engine enlarged a picture")
+            Task.Run(Sub() e.Restore(New List(Of (Input As String, Output As String)) From {(big, clean)}, _out, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+            Say(ImageFiles.Load(clean).W = 256, "LocalMind's engine cleaned it with SeedVR2")
+        Catch ex As Exception
+            Say(False, "LocalMind's engine: " & ex.Message)
+        Finally
+            ModelPlan.Forced = Nothing
+        End Try
+    End Sub
+
     Private Sub Wait(ms As Integer)
         Dim t = Stopwatch.StartNew()
         While t.ElapsedMilliseconds < ms
@@ -152,6 +172,7 @@ Public Module Tester
                 Next
                 LocalMindModels.Folder = mind
                 Say(LocalMindModels.Reused({"qwenvae", "lightning", "noct"}).Count = 2, "models of LocalMind found in another folder")
+                LocalMindEngineWorks(photos, gpu_)
             Else
                 LocalMindModels.Folder = ""
                 Directory.Delete(Path.Combine(_out, "store"), True)

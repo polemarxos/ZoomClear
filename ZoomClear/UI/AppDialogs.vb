@@ -36,7 +36,7 @@ Public Class ModelsDialog
         row(Lang.T("Γρήγορη και πρόσωπα", "Fast and faces"), "4xNomos8kSC · CodeFormer", base)
         row(Lang.T("Καθαρή", "Clean"), If(plan.Seed = "", no, Asset.ById(If(plan.Seed = "", "nomos", plan.Seed)).Title), If(plan.Seed = "", {}, {plan.Seed, "seedvae"}))
         row(Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), If(plan.Draw = "", no, Asset.ById(If(plan.Draw = "", "nomos", plan.Draw)).Title & " · Lightning"), If(plan.Draw = "", {}, {plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"}))
-        Dim reused = LocalMindModels.Reused(ModelPlan.Everything(gpu)), roots = LocalMindModels.Roots()
+        Dim reused = LocalMindModels.Reused(ModelPlan.Everything(gpu)), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
         Dim about As String
         If reused.Count > 0 Then
             about = Lang.T($"Από το LocalMind: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From LocalMind: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
@@ -45,6 +45,7 @@ Public Class ModelsDialog
         Else
             about = Lang.T("Αν έχεις το LocalMind, διάλεξε τον φάκελό του για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind, choose its folder so that its models are not downloaded again.")
         End If
+        If engine IsNot Nothing Then about = Lang.T($"Μηχανή AI από το LocalMind: {engine.Title}. ", $"AI engine from LocalMind: {engine.Title}. ") & about
         Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder")
         pick.Location = New Point(Dip(516) - pick.Width, Dip(y + 6))
         AddHandler pick.Click, Sub()
@@ -83,7 +84,7 @@ Public Class ModelsDialog
             Dim now = LocalMindModels.Roots().FirstOrDefault()
             If now IsNot Nothing Then d.InitialDirectory = now
             If d.ShowDialog(owner) <> DialogResult.OK Then Return ""
-            If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 Then Return d.SelectedPath
+            If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 OrElse Directory.Exists(Path.Combine(d.SelectedPath, "Engine")) Then Return d.SelectedPath
         End Using
         MsgDialog.Info(owner, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή τον φάκελο όπου αποθηκεύει τα μοντέλα του.", "Choose the folder that contains LocalMind.exe, or the folder where it stores its models."))
         Return ""

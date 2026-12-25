@@ -35,7 +35,7 @@ Public Class Cleaner
         o = o.Copy()
         While Not e.Plan.Allows(o.Quality) : o.Quality = If(o.Quality = "max", "clean", "fast") : End While
         Dim l As New List(Of String)
-        l.AddRange(SdEngine.AssetsFor(e.Package))
+        l.AddRange(e.Assets())
         l.Add("nomos")
         If o.Faces Then l.AddRange({"onnxruntime", "directml", "yunet", "codeformer"})
         If o.Quality = "clean" Then l.AddRange({e.Plan.Seed, "seedvae"})

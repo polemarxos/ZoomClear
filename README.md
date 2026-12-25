@@ -37,7 +37,7 @@ ZoomClear looks at the memory of the graphics card and downloads what suits it.
 | 4 GB | SeedVR2 3B | – | about 5 GB |
 | No card | – | – | under 1 GB, slow |
 
-NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models are used from there and not downloaded again. Everything is stored in the `tools` folder next to the app.
+NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. Everything is stored in the `tools` folder next to the app.
 
 ## On the phone
 

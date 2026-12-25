@@ -4,7 +4,7 @@
 
 - Open a photo, drag a frame around a spot and get it 2, 4 or 8 times larger and clean.
 - Three qualities: Fast (4xNomos8kSC), Clean (SeedVR2) and Maximum detail (Noct Q V4 with 4-step Lightning).
-- ZoomClear chooses and downloads the models that suit the memory of the graphics card. Models that LocalMind already has are used from there.
+- ZoomClear chooses and downloads the models that suit the memory of the graphics card. Models that LocalMind already has are used from there, and so is its CUDA 13 engine.
 - Faces are found and repaired by themselves (CodeFormer), with a strength you choose.
 - Before/after line, save as PNG, JPG, WebP or TIFF, copy, or put the clean spot back into the whole photo.
 - Use it from the phone: scan a QR code, choose or take a photo, drag the frame with a finger.

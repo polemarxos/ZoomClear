@@ -22,8 +22,12 @@ Public Class SdEngine
     Private Shared _running As Process
     Private Shared ReadOnly Gate As New Object
 
+    ''' <summary>LocalMind's engine, when this PC has one that fits.</summary>
+    Public ReadOnly Shared_ As LocalMindEngine
+
     Public Sub New(gpu As GpuInfo)
         Package = PackageFor(gpu)
+        If Package = "sd-cuda" Then Shared_ = LocalMindEngine.Find()
         VramGb = If(gpu Is Nothing, 0, gpu.VramGb)
     End Sub
 
@@ -35,6 +39,11 @@ Public Class SdEngine
     ''' <summary>The files this engine consists of.</summary>
     Public Shared Function AssetsFor(package As String) As String()
         Return If(package = "sd-cuda", {"sd-cuda", "sd-cudart"}, {package})
+    End Function
+
+    ''' <summary>What has to be downloaded for the engine: nothing when LocalMind's is used.</summary>
+    Public Function Assets() As String()
+        Return If(Shared_ Is Nothing, AssetsFor(Package), {})
     End Function
 
     Public ReadOnly Property OnGpu As Boolean
@@ -50,6 +59,7 @@ Public Class SdEngine
     End Property
 
     Private Function Exe() As String
+        If Shared_ IsNot Nothing AndAlso File.Exists(Shared_.Exe) Then Return Shared_.Exe
         Dim dir = Path.Combine(Paths.Tools, Asset.ById(Package).Folder)
         Dim hit = Directory.GetFiles(dir, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"), SearchOption.AllDirectories).FirstOrDefault()
         If hit Is Nothing Then Throw New FileNotFoundException(Lang.T("Λείπει η μηχανή AI.", "The AI engine is missing."))
@@ -183,12 +193,16 @@ Public Class SdEngine
         Dim all As String
         SyncLock lines : all = String.Join(vbLf, lines) : End SyncLock
         If code = 0 AndAlso File.Exists(output) Then
-            Log.Write($"{Package} {args(0)} {args(1)}: {clock.Elapsed.TotalSeconds:0.0} s")
+            Log.Write($"{If(Shared_ Is Nothing, Package, "LocalMind " & Shared_.Flavor)} {args(0)} {args(1)}: {clock.Elapsed.TotalSeconds:0.0} s")
             Return
         End If
         Log.Write($"{Package} failed with code {code}: {String.Join(" ", args)}{vbLf}{all}")
         Dim mem = Regex.IsMatch(all, "out of memory|failed to allocate|ErrorOutOfDeviceMemory|cudaMalloc failed", RegexOptions.IgnoreCase)
         If mem Then Throw New EngineException(Lang.T("Δεν έφτασε η μνήμη της κάρτας γραφικών. Κλείσε άλλα προγράμματα που τη χρησιμοποιούν ή διάλεξε μικρότερο σημείο.", "The graphics card ran out of memory. Close other programs that use it, or choose a smaller spot.")) With {.Memory = True}
+        If Shared_ IsNot Nothing Then
+            Shared_.MarkFailed()
+            Throw New EngineException(Lang.T("Η μηχανή AI του LocalMind δεν τα κατάφερε με αυτή τη δουλειά. Πάτησε ξανά και το ZoomClear θα χρησιμοποιήσει τη δική του.", "LocalMind's AI engine could not do this job. Press the button again and ZoomClear will use its own."))
+        End If
         Dim why = all.Split(vbLf).Where(Function(l) l.Contains("[E]") OrElse l.Contains("ERROR", StringComparison.OrdinalIgnoreCase)).LastOrDefault()
         Throw New EngineException(Lang.T("Η μηχανή AI σταμάτησε με σφάλμα.", "The AI engine stopped with an error.") & If(why Is Nothing, "", vbCrLf & why.Trim()))
     End Sub

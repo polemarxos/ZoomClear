@@ -7,7 +7,7 @@ Public Module LocalMindModels
     Private ReadOnly _gate As New Object
     Private _index As Dictionary(Of Long, List(Of String))
     Private _folder As String = ""
-    Private _places As New List(Of String)
+    Private _places As New List(Of String), _apps As New List(Of String)
 
     ''' <summary>The folder the user chose; empty when ZoomClear looks by itself.</summary>
     Public Property Folder As String
@@ -32,6 +32,20 @@ Public Module LocalMindModels
             Dim clean = all.Select(Function(r) Path.GetFullPath(r).TrimEnd("\"c, "/"c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
             Return clean.Where(Function(r) Not clean.Any(Function(o) o.Length < r.Length AndAlso r.StartsWith(o & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToList()
         End SyncLock
+    End Function
+
+    ''' <summary>LocalMind's folders with engines: "Engine" next to its exe, or in the user profile when that folder is read-only.</summary>
+    Public Function EngineRoots() As List(Of String)
+        Dim l As New List(Of String)
+        SyncLock _gate
+            For Each p In {_folder}.Concat(_apps).Where(Function(x) x <> "")
+                l.Add(Path.Combine(p, "Engine"))
+                ' the chosen folder may be the one with the models, next to the engines
+                Dim up = Path.GetDirectoryName(p.TrimEnd("\"c, "/"c))
+                If p = _folder AndAlso up IsNot Nothing Then l.Add(Path.Combine(up, "Engine"))
+            Next
+        End SyncLock
+        Return l.Where(Function(d) Directory.Exists(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
     End Function
 
     ''' <summary>
@@ -167,7 +181,8 @@ Public Module LocalMindModels
             End Try
         Next
         SyncLock _gate
-            _places = l.Where(Function(p) Not String.IsNullOrWhiteSpace(p)).Select(Function(p) p.TrimEnd("\"c)).Distinct(StringComparer.OrdinalIgnoreCase).Where(Function(p) RootsOf(p).Count > 0).ToList()
+            _apps = l.Where(Function(p) Not String.IsNullOrWhiteSpace(p)).Select(Function(p) p.TrimEnd("\"c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            _places = _apps.Where(Function(p) RootsOf(p).Count > 0).ToList()
             _index = Nothing
         End SyncLock
         Log.Write("LocalMind: " & If(_places.Count = 0, "not found", String.Join(" | ", _places)))
