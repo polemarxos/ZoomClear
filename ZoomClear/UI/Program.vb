@@ -43,6 +43,7 @@ Public Module Program
                 Return 1
             End If
             Updater.RemoveOld()
+            Retired.Remove()
             Log.Write($"ZoomClear {Updater.Current().ToString(3)} on {Environment.OSVersion.VersionString}, " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Name} {g.VramGb:0.#} GB")))
             LocalMindModels.Search()
             LocalMindModels.Folder = settings.LocalMindFolder
@@ -75,7 +76,6 @@ Public Module Program
 
     Friend Function MakePhone(settings As AppSettings) As PhoneServer
         Return New PhoneServer(Function(p, s, o, r, ct) JobQueue.RunAsync(p, s, o, settings.Device, r, ct),
-                               Function(o) String.Join(", ", Asset.Missing(Cleaner.Needs(o, Gpu.Choose(settings.Device))).Select(Function(a) a.Title)),
-                               Function(q) ModelPlan.ForCard(Gpu.Choose(settings.Device)).Allows(q))
+                               Function() String.Join(", ", Asset.Missing(Cleaner.Needs(Gpu.Choose(settings.Device))).Select(Function(a) a.Title)))
     End Function
 End Module

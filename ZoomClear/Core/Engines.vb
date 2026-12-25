@@ -1,34 +1,4 @@
-Imports System.IO
 Imports System.Runtime.InteropServices
-Imports System.Reflection
-Imports Microsoft.ML.OnnxRuntime
-
-''' <summary>Points the managed libraries to the native engines that were downloaded into "tools".</summary>
-Public Module Engines
-    Private _ready As Boolean
-    Private _ort As IntPtr
-
-    Public Sub UseOnnx()
-        If _ready Then Return
-        If OperatingSystem.IsWindows() Then
-            Dim dir = Path.Combine(Paths.Tools, "onnxruntime")
-            ' load by full path: Windows has an older onnxruntime.dll and DirectML.dll of its own in System32
-            NativeLibrary.Load(Path.Combine(dir, "DirectML.dll"))
-            _ort = NativeLibrary.Load(Path.Combine(dir, "onnxruntime.dll"))
-            Try
-                NativeLibrary.SetDllImportResolver(GetType(InferenceSession).Assembly, AddressOf Resolve)
-            Catch ex As InvalidOperationException
-                Log.Write("onnxruntime already has a resolver: " & ex.Message)
-            End Try
-        End If
-        _ready = True
-    End Sub
-
-    Private Function Resolve(name As String, asm As Assembly, search As DllImportSearchPath?) As IntPtr
-        If name.StartsWith("onnxruntime", StringComparison.OrdinalIgnoreCase) AndAlso Not name.Contains("extensions") Then Return _ort
-        Return IntPtr.Zero
-    End Function
-End Module
 
 Public Class GpuInfo
     Public Property Index As Integer
@@ -43,7 +13,7 @@ Public Class GpuInfo
     End Property
 End Class
 
-''' <summary>Lists the graphics cards in the order DirectML numbers them.</summary>
+''' <summary>Lists the graphics cards of this PC.</summary>
 Public Module Gpu
     <StructLayout(LayoutKind.Sequential, CharSet:=CharSet.Unicode)>
     Private Structure AdapterDesc

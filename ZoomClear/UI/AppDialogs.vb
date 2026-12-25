@@ -18,10 +18,10 @@ Public Class ModelsDialog
     Inherits DialogBase
 
     Public Sub New(gpu As GpuInfo)
-        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 440)
-        Dim plan = ModelPlan.ForCard(gpu)
+        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 384)
+        Dim plan = ModelPlan.ForCard(gpu), everything = Cleaner.Needs(gpu)
         AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 492, 28, False, 12, True)
-        AddLabel(Lang.T("Το ZoomClear διάλεξε τα μοντέλα που ταιριάζουν στη μνήμη της. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear chose the models that suit its memory. They are downloaded once; after that everything runs on your PC."), 24, 50, 492, 44, True)
+        AddLabel(If(plan.Slow, Lang.T("Με λιγότερο από 8 GB μνήμη γραφικών δουλεύει, αλλά πολύ αργά: από πολλά λεπτά μέχρι πάνω από μία ώρα για κάθε σημείο.", "With less than 8 GB of graphics memory it works, but very slowly: from many minutes to more than an hour for each spot."), Lang.T("Το ZoomClear χρησιμοποιεί δύο μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear uses two AI models. They are downloaded once; after that everything runs on your PC.")), 24, 50, 492, 44, True)
         Dim y = 104
         Dim row = Sub(name As String, models As String, ids As String())
                       Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), mind = LocalMindModels.Reused(ids).Count > 0
@@ -31,12 +31,9 @@ Public Class ModelsDialog
                       AddLabel(models, 24, y + 23, 492, 20, True, 9)
                       y += 56
                   End Sub
-        Dim base = Cleaner.Needs(New CleanOptions With {.Quality = "fast", .Faces = True}, gpu)
-        Dim no = Lang.T("Θέλει ισχυρότερη κάρτα γραφικών", "Needs a stronger graphics card")
-        row(Lang.T("Γρήγορη και πρόσωπα", "Fast and faces"), "4xNomos8kSC · CodeFormer", base)
-        row(Lang.T("Καθαρή", "Clean"), If(plan.Seed = "", no, Asset.ById(If(plan.Seed = "", "nomos", plan.Seed)).Title), If(plan.Seed = "", {}, {plan.Seed, "seedvae"}))
-        row(Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), If(plan.Draw = "", no, Asset.ById(If(plan.Draw = "", "nomos", plan.Draw)).Title & " · Lightning"), If(plan.Draw = "", {}, {plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"}))
-        Dim reused = LocalMindModels.Reused(ModelPlan.Everything(gpu)), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
+        row(Lang.T("1. Ζουμ και λεπτομέρεια", "1. Zoom and detail"), "Noct Q V4 (Qwen-Image 2.1) · Lightning · Qwen3-VL", {"noct", "lightning", "qwenvae", "qwenllm", "qwenvision"})
+        row(Lang.T("2. Μεγέθυνση", "2. Enlarging"), Asset.ById(plan.Seed).Title, {plan.Seed, "seedvae"})
+        Dim reused = LocalMindModels.Reused(everything), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
         Dim about As String
         If reused.Count > 0 Then
             about = Lang.T($"Από το LocalMind: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From LocalMind: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
@@ -56,14 +53,10 @@ Public Class ModelsDialog
                                End Sub
         Body.Controls.Add(pick)
         AddLabel(about, 24, y + 4, 370, 62, True, 9).AutoEllipsis = True
-        Dim everything = ModelPlan.Everything(gpu), total = Asset.Missing(everything).Sum(Function(a) a.Size)
+        Dim total = Asset.Missing(everything).Sum(Function(a) a.Size)
         If total > 0 Then
             Dim all = AddButton(Lang.T("Κατέβασέ τα όλα", "Download all") & $" ({Fmt.Bytes(total)})", Look.Primary, DialogResult.None)
             AddHandler all.Click, Sub() Fetch(everything)
-            If Asset.Missing(base).Count > 0 AndAlso plan.Seed <> "" Then
-                Dim some = AddButton(Lang.T("Μόνο τη Γρήγορη", "Only Fast"), Look.Normal, DialogResult.None)
-                AddHandler some.Click, Sub() Fetch(base)
-            End If
         End If
         AddButton(If(total > 0, Lang.T("Αργότερα", "Later"), "OK"), Look.Normal, DialogResult.Cancel)
     End Sub

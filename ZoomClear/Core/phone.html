@@ -40,8 +40,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <section id="work" hidden><div id="stage"><canvas id="cv"></canvas><div id="hint"><span></span></div>
 <div id="busy" hidden><div id="btext"></div><div class="bar"><i></i></div><button id="stop"></button></div></div>
 <div id="panel"><div class="seg" id="scale"><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button></div>
-<div class="seg" id="quality"><button data-v="fast"></button><button data-v="clean"></button><button data-v="max"></button><button data-v="perfect"></button></div>
-<div class="two"><div class="seg" id="strong"><button data-v="0"></button><button data-v="1"></button></div><div class="seg" id="faces"><button data-v="1"></button></div></div>
+<div class="seg" id="strong"><button data-v="0"></button><button data-v="1"></button></div>
 <p id="msg" hidden></p><button id="go" class="main wide"></button></div>
 <div id="after" hidden><p id="note" hidden style="margin:0;color:#ffc9a3;font-size:14px"></p><div class="two"><button id="back"></button><button id="save" class="main"></button></div></div></section>
 <div id="login" hidden><b id="tLogin"></b><input id="key" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="enter" class="main"></button><span id="lmsg" style="color:#ffc9a3"></span></div>
@@ -51,23 +50,22 @@ const $=i=>document.getElementById(i);let greek=(navigator.language||'').startsW
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let key=decodeURIComponent(location.hash.slice(1))||store.get('zk')||'';
 if(location.hash)history.replaceState(null,'',location.pathname);
-const opt=Object.assign({scale:'4',quality:'fast',strong:'1',faces:'1'},JSON.parse(store.get('zo')||'{}'));
+const opt=Object.assign({scale:'4',strong:'1'},JSON.parse(store.get('zo')||'{}'));
 let photo=null,spot=null,before=null,after=null,job=null,split=.5,smallest=48;
 const cv=$('cv'),g=cv.getContext('2d');let vw=0,vh=0,dpr=1,view={k:1,x:0,y:0};
 function texts(){document.documentElement.lang=greek?'el':'en';
 $('intro').textContent=T('Διάλεξε φωτογραφία, σύρε πλαίσιο στο σημείο που θέλεις και το AI το καθαρίζει.','Choose a photo, drag a frame around a spot and the AI cleans it.');
 $('tPick').textContent=T('Διάλεξε φωτογραφία','Choose a photo');$('tCam').textContent=T('Τράβηξε τώρα','Take a photo');$('new').textContent=T('Άλλη','New');
-const q=$('quality').children;q[0].textContent=T('Γρήγορη','Fast');q[1].textContent=T('Καθαρή','Clean');q[2].textContent=T('Μέγιστη','Maximum');q[3].textContent=T('Άψογη','Flawless');
-const s=$('strong').children;s[0].textContent=T('Ήπιο','Gentle');s[1].textContent=T('Δυνατό','Strong');$('faces').children[0].textContent=T('Πρόσωπα','Faces');
+const s=$('strong').children;s[0].textContent=T('Ήπιο','Gentle');s[1].textContent=T('Δυνατό','Strong');
 $('go').textContent=T('Καθάρισε το σημείο','Clean this spot');$('back').textContent=T('Άλλο σημείο','Another spot');$('save').textContent=T('Αποθήκευση','Save');$('stop').textContent=T('Διακοπή','Stop');
 $('tLogin').textContent=T('Κωδικός από τον υπολογιστή','Key shown on the PC');$('enter').textContent=T('Σύνδεση','Connect');marks();hint()}
-function marks(){for(const n of['scale','quality','strong','faces'])for(const b of $(n).children)b.classList.toggle('on',n==='faces'?opt.faces==='1':opt[n]===b.dataset.v)}
-for(const n of['scale','quality','strong','faces'])$(n).onclick=e=>{const b=e.target.closest('button');if(!b)return;opt[n]=n==='faces'?(opt.faces==='1'?'0':'1'):b.dataset.v;store.set('zo',JSON.stringify(opt));marks();check()};
+function marks(){for(const n of['scale','strong'])for(const b of $(n).children)b.classList.toggle('on',opt[n]===b.dataset.v)}
+for(const n of['scale','strong'])$(n).onclick=e=>{const b=e.target.closest('button');if(!b)return;opt[n]=b.dataset.v;store.set('zo',JSON.stringify(opt));marks();check()};
 async function api(p,o={}){o.headers=Object.assign({'X-Key':key},o.headers);let r;try{r=await fetch('/api/'+p,o)}catch{throw Error(T('Χάθηκε η σύνδεση με τον υπολογιστή.','Lost the connection to the PC.'))}
 if(r.status===401||r.status===429){login(r.status===429);throw Error('')}if(!r.ok){let m='';try{m=(await r.json()).error}catch{}throw Error(m||(r.status===404?T('Η φωτογραφία δεν είναι πια στον υπολογιστή. Άνοιξέ την ξανά.','The photo is no longer on the PC. Open it again.'):'Error '+r.status))}return r}
 function login(locked){$('login').hidden=false;$('lmsg').textContent=locked?T('Πολλές λάθος προσπάθειες. Περίμενε 5 λεπτά.','Too many wrong tries. Wait 5 minutes.'):key?T('Λάθος κωδικός','Wrong key'):''}
 $('enter').onclick=()=>{key=$('key').value.trim().toUpperCase();hello()};
-async function hello(){if(!key){login();return}try{const h=await(await api('hello')).json();greek=h.greek;smallest=h.smallest;for(const b of $('quality').children)b.hidden=!h.qualities.includes(b.dataset.v);if(!h.qualities.includes(opt.quality))opt.quality='fast';store.set('zk',key);$('login').hidden=true;texts()}catch(e){if(e.message)$('smsg').textContent=e.message}}
+async function hello(){if(!key){login();return}try{const h=await(await api('hello')).json();greek=h.greek;smallest=h.smallest;store.set('zk',key);$('login').hidden=true;texts()}catch(e){if(e.message)$('smsg').textContent=e.message}}
 function image(blob){return new Promise((ok,no)=>{const i=new Image,u=URL.createObjectURL(blob);i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=no;i.src=u})}
 async function open(f){if(!f)return;$('smsg').textContent='';show('work');busy(T('Άνοιγμα φωτογραφίας…','Opening the photo…'));$('stop').hidden=true;photo=spot=before=after=null;draw();
 try{const p=await(await api('photo?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();p.img=await image(await(await api('photo/'+p.id)).blob());photo=p;fit(p.w,p.h);mode()}
@@ -78,7 +76,7 @@ function show(s){$('start').hidden=s!=='start';$('work').hidden=s!=='work';$('ne
 function busy(t,f=0){$('busy').hidden=!t;if(t){$('btext').textContent=t;$('busy').querySelector('i').style.width=Math.round(f*100)+'%'}}
 function mode(){const r=!!after;$('panel').hidden=r;$('after').hidden=!r;size();if(r)fit(after.naturalWidth,after.naturalHeight);else if(photo)fit(photo.w,photo.h);check();hint();draw()}
 function hint(){const h=$('hint');h.hidden=!!(after?false:!photo||spot);h.firstChild.textContent=after?T('Σύρε τη γραμμή: πριν / μετά','Drag the line: before / after'):T('Σύρε ένα πλαίσιο. Με δύο δάχτυλα μεγεθύνεις.','Drag a frame. Zoom with two fingers.')}
-function check(){let m='';if(spot&&(opt.quality==='max'||opt.quality==='perfect')&&Math.min(spot.w,spot.h)<smallest)m=T('Πολύ μικρό σημείο για αυτή την ποιότητα: θα γίνει μόνο καθάρισμα.','Too small for this quality: it will only be cleaned.');$('msg').hidden=!m;$('msg').textContent=m;$('go').disabled=!spot||spot.w<8||spot.h<8}
+function check(){let m='';if(spot&&Math.min(spot.w,spot.h)<smallest)m=T('Πολύ μικρό σημείο: θα γίνει μόνο μεγέθυνση.','Very small spot: it will only be enlarged.');$('msg').hidden=!m;$('msg').textContent=m;$('go').disabled=!spot||spot.w<8||spot.h<8}
 function size(){const r=$('stage').getBoundingClientRect();dpr=devicePixelRatio||1;if(vw===r.width&&vh===r.height)return;vw=r.width;vh=r.height;cv.width=vw*dpr;cv.height=vh*dpr;const o=after||photo;if(o)fit(after?after.naturalWidth:photo.w,after?after.naturalHeight:photo.h);draw()}
 addEventListener('resize',size);
 function fit(w,h){const k=Math.min(vw/w,vh/h)*.96;view={k,x:(vw-w*k)/2,y:(vh-h*k)/2,min:k*.8,w,h}}
@@ -107,7 +105,7 @@ draw()};
 cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(!pts.size)act=null;else if(act&&act.t==='pinch')act={t:'none'};check();hint();draw()};
 cv.onwheel=e=>{e.preventDefault();const p=pos(e),k=clamp(view.k*Math.exp(-e.deltaY*.0015),view.min,view.min*60);view.x=p.x-(p.x-view.x)*k/view.k;view.y=p.y-(p.y-view.y)*k/view.k;view.k=k;hold();draw()};
 $('go').onclick=async()=>{busy(T('Ξεκινάει…','Starting…'));$('stop').hidden=false;let lost=0;
-try{job=(await(await api('clean/'+photo.id,{method:'POST',body:JSON.stringify({x:spot.x,y:spot.y,w:spot.w,h:spot.h,scale:+opt.scale,quality:opt.quality,strong:opt.strong==='1',faces:opt.faces==='1'})})).json()).id;
+try{job=(await(await api('clean/'+photo.id,{method:'POST',body:JSON.stringify({x:spot.x,y:spot.y,w:spot.w,h:spot.h,scale:+opt.scale,strong:opt.strong==='1'})})).json()).id;
 for(;;){await new Promise(r=>setTimeout(r,700));let s;try{s=await(await api('job/'+job)).json();lost=0}catch(e){if(++lost>8||!e.message)throw e;continue}
 if(s.state==='run'){busy(s.text||T('Ξεκινάει…','Starting…'),s.fraction);continue}if(s.state==='stopped')break;if(s.state==='failed')throw Error(s.error);
 busy(T('Λήψη αποτελέσματος…','Getting the result…'),1);const[b,a]=await Promise.all(['before','after'].map(async n=>image(await(await api('job/'+job+'/'+n)).blob())));before=b;after=a;split=.5;$('note').hidden=!s.note;$('note').textContent=s.note;mode();break}}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Only two AI models now, one after the other: Noct Q V4 (Qwen-Image 2.1) zooms in and draws the detail, then SeedVR2 enlarges it to the final size.
+- No more qualities to choose from: every spot gets the best one. The scale and gentle or strong stay.
+- 4xNomos8kSC, CodeFormer, YuNet and ONNX Runtime are gone. Their files are deleted from the tools folder at the first start.
+
 ## 1.0.0
 
 - Open a photo, drag a frame around a spot and get it 2, 4 or 8 times larger and clean.

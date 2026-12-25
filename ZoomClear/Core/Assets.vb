@@ -44,26 +44,8 @@ Public Class Asset
     End Function
 
     Private Const Hf As String = "https://huggingface.co/"
-    Private Const Nuget As String = "https://api.nuget.org/v3-flatcontainer/"
 
     Public Shared ReadOnly All As Asset() = {
-        New Asset With {.Id = "onnxruntime", .Title = "ONNX Runtime", .Folder = "onnxruntime", .Size = 0,
-            .Url = Nuget & "microsoft.ml.onnxruntime.directml/1.24.4/microsoft.ml.onnxruntime.directml.1.24.4.nupkg",
-            .Sha256 = "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681",
-            .Extract = New Dictionary(Of String, String) From {{"runtimes/win-x64/native/onnxruntime.dll", "onnxruntime.dll"}, {"runtimes/win-x64/native/onnxruntime_providers_shared.dll", "onnxruntime_providers_shared.dll"}}},
-        New Asset With {.Id = "directml", .Title = "DirectML", .Folder = "onnxruntime", .Size = 0,
-            .Url = Nuget & "microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
-            .Sha256 = "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9",
-            .Extract = New Dictionary(Of String, String) From {{"bin/x64-win/DirectML.dll", "DirectML.dll"}}},
-        New Asset With {.Id = "yunet", .Title = "YuNet", .Folder = "models", .FileName = "yunet.onnx", .Size = 232589,
-            .Url = Hf & "opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
-            .Sha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"},
-        New Asset With {.Id = "codeformer", .Title = "CodeFormer", .Folder = "models", .FileName = "codeformer.onnx", .Size = 376951650, .InLocalMind = False,
-            .Url = Hf & "facefusion/models-3.0.0/resolve/728b9659bd9691bf32cbf7f61af478d94b7ba81e/codeformer.onnx",
-            .Sha256 = "21710e7ab61c82683576c428e9c1b6fe1ed419586b7b39e394c3449c294b550f"},
-        New Asset With {.Id = "nomos", .Title = "4xNomos8kSC", .Folder = "models", .FileName = "4xNomos8kSC.safetensors", .Size = 33467822, .InLocalMind = True,
-            .Url = Hf & "Phips/4xNomos8kSC/resolve/623bdf3d1ec5bccb02548a79eec1b62d32ff86fd/4xNomos8kSC.safetensors",
-            .Sha256 = "9e158a603ceb1a21de7159cbdf32c402d1d68d03397f3d6d473d0152fc12122c"},
         New Asset With {.Id = "seed7b", .Title = "SeedVR2 7B Sharp", .Folder = "models", .FileName = "seedvr2_7b_sharp_int8_convrot.safetensors", .Size = 8334897976, .InLocalMind = True,
             .Url = Hf & "Comfy-Org/SeedVR2/resolve/a31b4bb015e3c4c5e0f518cfbe071c808e3929ce/diffusion_models/seedvr2_7b_sharp_int8_convrot.safetensors",
             .Sha256 = "db48be2f1cc7e36b01a2aa529810f5d9c6a971edd29be225cf1b0eb18d51c366"},
@@ -76,9 +58,6 @@ Public Class Asset
         New Asset With {.Id = "noct", .Title = "Noct Q V4", .Folder = "models", .FileName = "NoctQ_V4_int8_convrot.safetensors", .Size = 7256784368, .InLocalMind = True,
             .Url = Hf & "Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1/resolve/a81b9af51120a78e285e57906f2250a2a02080e9/NoctQ_V4_int8_convrot.safetensors",
             .Sha256 = "4d92d5538253ab36e6a73b056cce5f697950f4303cb9e6686a3198d0ea13f9e8"},
-        New Asset With {.Id = "qwenq4", .Title = "Qwen-Image 2.1 Q4", .Folder = "models", .FileName = "qwen_image_2.1-Q4_0.gguf", .Size = 4197494816, .InLocalMind = True,
-            .Url = Hf & "leejet/Qwen-Image-2.1-GGUF/resolve/0bca76da6edd8a18211e9717454615c1bbaaf6ed/qwen_image_2.1-Q4_0.gguf",
-            .Sha256 = "8d992dc95dcbf13196a4aca893697fb56a5c9263e19e7b40c898be2cf29e9147"},
         New Asset With {.Id = "qwenvae", .Title = "Qwen-Image 2.1 VAE", .Folder = "models", .FileName = "qwen_image_2.1_vae_bf16.safetensors", .Size = 675509688, .InLocalMind = True,
             .Url = Hf & "Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
             .Sha256 = "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"},
@@ -236,4 +215,33 @@ Public Module Downloader
         File.WriteAllText(Path.Combine(dir, a.Id & ".ok"), a.Sha256)
         File.Delete(part)
     End Sub
+End Module
+
+''' <summary>Files of earlier versions that nothing uses any more.</summary>
+Public Module Retired
+    Private ReadOnly Models As String() = {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "qwen_image_2.1-Q4_0.gguf"}
+    Private ReadOnly Parts As String() = {"nomos-*.part", "codeformer-*.part", "yunet-*.part", "qwenq4-*.part"}
+
+    ''' <summary>Deletes them from ZoomClear's own folder, never from LocalMind's. Returns the bytes that became free.</summary>
+    Public Function Remove() As Long
+        Dim freed = 0L
+        Try
+            Dim files As New List(Of String), dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime")
+            If Directory.Exists(dir) Then
+                files.AddRange(Models.Select(Function(n) Path.Combine(dir, n)).Where(Function(f) File.Exists(f)))
+                files.AddRange(Parts.SelectMany(Function(p) Directory.GetFiles(dir, p)))
+            End If
+            If Directory.Exists(onnx) Then files.AddRange(Directory.GetFiles(onnx))
+            For Each f In files
+                Dim n = New FileInfo(f).Length
+                File.Delete(f)
+                freed += n
+            Next
+            If Directory.Exists(onnx) AndAlso Not Directory.EnumerateFileSystemEntries(onnx).Any() Then Directory.Delete(onnx)
+            If files.Count > 0 Then Log.Write($"Removed {files.Count} files that are no longer used, {Fmt.Bytes(freed)}")
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Log.Write("Could not remove old files", ex)
+        End Try
+        Return freed
+    End Function
 End Module

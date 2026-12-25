@@ -13,8 +13,7 @@ Public Class MainForm
     Private ReadOnly _empty As New EmptyView
     Private ReadOnly _view As New Viewer
     Private ReadOnly _open As Btn, _paste As Btn, _phoneBtn As Btn, _update As Btn, _gear As Btn
-    Private ReadOnly _scale As Segments, _strong As Segments, _quality As Cards, _which As Segments
-    Private ReadOnly _faces As Switch, _faceAmount As Slider, _detail As Slider
+    Private ReadOnly _scale As Segments, _strong As Segments, _which As Segments
     Private ReadOnly _go As Btn, _save As Btn, _copy As Btn, _put As Btn, _fit As Btn
     Private ReadOnly _labels As New List(Of (Label As Label, Above As Control))
     Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label
@@ -43,7 +42,7 @@ Public Class MainForm
         KeyPreview = True
         AllowDrop = True
         DoubleBuffered = True
-        MinimumSize = New Size(Dip(940), Dip(750))
+        MinimumSize = New Size(Dip(940), Dip(620))
         StartPosition = FormStartPosition.CenterScreen
         Dim area = Screen.PrimaryScreen.WorkingArea
         Size = New Size(Math.Min(area.Width, If(settings.WindowW > 0, settings.WindowW, Dip(1280))), Math.Min(area.Height, If(settings.WindowH > 0, settings.WindowH, Dip(820))))
@@ -59,29 +58,15 @@ Public Class MainForm
 
         Dim o = settings.Options
         _scale = New Segments(("2", "2×"), ("4", "4×"), ("8", "8×")) With {.Value = o.Scale.ToString()}
-        Dim plan = ModelPlan.ForCard(Gpu.Choose(settings.Device))
-        Dim weak = Lang.T("Θέλει ισχυρότερη κάρτα γραφικών", "Needs a stronger graphics card")
-        _quality = New Cards(
-            New Cards.Item With {.Key = "fast", .Name = Lang.T("Γρήγορη", "Fast"), .About = Lang.T("Καθαρίζει θόρυβο, θόλωμα και JPEG", "Removes noise, blur and JPEG marks")},
-            New Cards.Item With {.Key = "clean", .Name = Lang.T("Καθαρή", "Clean"), .About = If(plan.Allows("clean"), Lang.T("Για δύσκολα, πολύ θολά σημεία", "For hard, very blurry spots"), weak), .Locked = Not plan.Allows("clean")},
-            New Cards.Item With {.Key = "max", .Name = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), .About = If(plan.Allows("max"), Lang.T("Το AI συμπληρώνει υφή και λεπτομέρεια", "The AI adds texture and detail"), weak), .Locked = Not plan.Allows("max")},
-            New Cards.Item With {.Key = "perfect", .Name = Lang.T("Άψογη", "Flawless"), .About = If(plan.Allows("perfect"), Lang.T("Όλα μαζί, για την πιο καθαρή εικόνα. Πιο αργή", "Everything together, the cleanest picture. Slower"), weak), .Locked = Not plan.Allows("perfect")})
-        If Not plan.Allows(o.Quality) Then o.Quality = "fast"
-        _quality.Value = o.Quality
         _strong = New Segments(("0", Lang.T("Ήπιο", "Gentle")), ("1", Lang.T("Δυνατό", "Strong"))) With {.Value = If(o.Strong, "1", "0")}
-        _faces = New Switch(Lang.T("Διόρθωση προσώπων", "Repair faces")) With {.IsOn = o.Faces}
-        Dim percent = Function(v As Double) CInt(v * 100) & "%"
-        _faceAmount = New Slider With {.Caption = Lang.T("Ένταση στα πρόσωπα", "Strength on faces"), .Format = percent, .DefaultValue = 0.8, .Value = o.FaceAmount}
-        _detail = New Slider With {.Caption = Lang.T("Ένταση λεπτομέρειας", "Strength of the detail"), .Format = percent, .DefaultValue = 0.8, .Value = o.DetailAmount}
         Head(Lang.T("Μεγέθυνση", "Enlarge"), _scale)
-        Head(Lang.T("Ποιότητα", "Quality"), _quality)
         Head(Lang.T("Καθάρισμα", "Cleaning"), _strong)
         _hint.UseMnemonic = False : _hint.ForeColor = If(Theme.Dark, Color.FromArgb(255, 201, 163), Color.FromArgb(160, 78, 20)) : _hint.Font = Theme.F(8.5F)
         _go = New Btn(Lang.T("Καθάρισε το σημείο", "Clean this spot"), "magic", Look.Primary)
         _save = New Btn(Lang.T("Αποθήκευση", "Save"), "export", Look.Primary)
         _copy = New Btn(Lang.T("Αντιγραφή", "Copy"), "copy")
         _put = New Btn(Lang.T("Βάλ' το στη φωτογραφία", "Put it into the photo"), "put")
-        _side.Controls.AddRange({_scale, _quality, _strong, _faces, _faceAmount, _detail, _hint, _go, _save, _copy, _put, _job})
+        _side.Controls.AddRange({_scale, _strong, _hint, _go, _save, _copy, _put, _job})
 
         _which = New Segments(("photo", Lang.T("Φωτογραφία", "Photo")), ("result", Lang.T("Αποτέλεσμα", "Result"))) With {.Value = "photo"}
         _status.UseMnemonic = False : _status.ForeColor = Theme.Dim_ : _status.Font = Theme.F(9) : _status.AutoEllipsis = True : _status.TextAlign = ContentAlignment.MiddleLeft
@@ -109,10 +94,6 @@ Public Class MainForm
         For Each c In {_scale, _strong}
             AddHandler c.Changed, Sub() Remember()
         Next
-        AddHandler _quality.Changed, Sub() Remember()
-        AddHandler _faces.Changed, Sub() Remember()
-        AddHandler _faceAmount.Released, Sub() Remember()
-        AddHandler _detail.Released, Sub() Remember()
         AddHandler _phone.Used, AddressOf PhoneUsed
         AddHandler _clock.Tick, Async Sub() Await ReadMemory()
         _clock.Start()
@@ -206,15 +187,8 @@ Public Class MainForm
                         c.Bounds = New Rectangle(m, y, cw, c.Height)
                         y += c.Height + Dip(gap)
                     End Sub
-        _quality.Compact = _side.Height < Dip(690)
         place(_scale, 14)
-        place(_quality, 14)
         place(_strong, 12)
-        place(_faces, 4)
-        _faceAmount.Visible = _faces.IsOn
-        If _faces.IsOn Then place(_faceAmount, 6)
-        _detail.Visible = _quality.Value = "max"
-        If _detail.Visible Then place(_detail, 6)
         ' the buttons sit at the bottom
         Dim yb = _side.Height - Dip(16)
         If _result IsNot Nothing AndAlso Not _job.Visible Then
@@ -250,9 +224,9 @@ Public Class MainForm
         If Not busy AndAlso _photo IsNot Nothing AndAlso s.Usable Then
             If Limits.TooLarge(s) Then
                 t = Lang.T("Πολύ μεγάλο σημείο. Κάνε μικρότερο πλαίσιο.", "The spot is too large. Draw a smaller frame.")
-            ElseIf _set.Options.Draws AndAlso Not Limits.MaxAllowed(s) Then
-                t = Lang.T("Πολύ μικρό σημείο για αυτή την ποιότητα: το AI θα μάντευε τι δείχνει. Θα γίνει μόνο καθάρισμα.", "Too small for this quality: the AI would guess what it shows. It will only be cleaned.")
-            ElseIf _set.Options.Draws Then
+            ElseIf Not Limits.RedrawAllowed(s) Then
+                t = Lang.T("Πολύ μικρό σημείο: το AI θα μάντευε τι δείχνει. Θα γίνει μόνο μεγέθυνση.", "Very small spot: the AI would guess what it shows. It will only be enlarged.")
+            Else
                 t = Lang.T("Το AI συμπληρώνει ό,τι λείπει. Πρόσωπα, γράμματα και αριθμοί μπορεί να βγουν λάθος.", "The AI fills in what is missing. Faces, letters and numbers can come out wrong.")
             End If
         End If
@@ -289,11 +263,7 @@ Public Class MainForm
     Private Sub Remember()
         Dim o = _set.Options
         o.Scale = Integer.Parse(_scale.Value)
-        o.Quality = _quality.Value
         o.Strong = _strong.Value = "1"
-        o.Faces = _faces.IsOn
-        o.FaceAmount = _faceAmount.Value
-        o.DetailAmount = _detail.Value
         _view.ScaleShown = o.Scale
         _view.Invalidate()
         _set.Save()
@@ -412,7 +382,7 @@ Public Class MainForm
     Friend Async Function CleanAsync(ask As Boolean) As Task(Of Boolean)
         If _photo Is Nothing OrElse _stop IsNot Nothing OrElse Not _view.Spot.Usable Then Return False
         Dim o = _set.Options.Copy(), s = _view.Spot, gpu_ = Gpu.Choose(_set.Device)
-        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(o, gpu_), Lang.T("Τα μοντέλα AI για αυτή την επιλογή δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models for this choice are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
+        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
         _stop = New CancellationTokenSource
         _job.Title = Lang.T("Ξεκινάει…", "Starting…") : _job.Detail = $"{s.W} × {s.H} · {o.Scale}×" : _job.Fraction = 0
         Switch_(False)
@@ -437,8 +407,7 @@ Public Class MainForm
         If r IsNot Nothing Then
             _result = r
             Switch_(True)
-            Dim faces = If(r.FaceCount = 0, "", If(r.FaceCount = 1, Lang.T(" · 1 πρόσωπο", " · 1 face"), Lang.T($" · {r.FaceCount} πρόσωπα", $" · {r.FaceCount} faces")))
-            Say(If(r.Note <> "", r.Note, $"{r.Picture.W} × {r.Picture.H} · {r.Seconds:0.0} s{faces}"))
+            Say(If(r.Note <> "", r.Note, $"{r.Picture.W} × {r.Picture.H} · {r.Seconds:0.0} s"))
         End If
         Refresh_()
         If failure IsNot Nothing Then
@@ -614,8 +583,7 @@ Public Class MainForm
             Return _memory.Text
         End Get
     End Property
-    Friend Sub TestOptions(quality As String, scale As Integer)
-        _quality.Value = quality
+    Friend Sub TestScale(scale As Integer)
         _scale.Value = scale.ToString()
         Remember()
     End Sub

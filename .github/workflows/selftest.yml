@@ -1,7 +1,6 @@
 name: Self-test and screenshots
 
-# On a real Windows machine: starts ZoomClear with --selftest, which downloads the models, restores the test photos, paints,
-# crops, saves, opens every window and takes pictures. The machines have no graphics card, so DirectML is not covered here.
+# On a real Windows machine: starts ZoomClear with --selftest, which downloads the models, cleans two spots, saves, opens every window and takes pictures. The machines have no graphics card, so one spot takes half an hour.
 on:
   workflow_dispatch:
   push:
@@ -17,7 +16,7 @@ concurrency:
 jobs:
   selftest:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -62,7 +61,7 @@ jobs:
           New-Item -ItemType Directory -Force $out | Out-Null
           $p = Start-Process publish\ZoomClear.exe -ArgumentList @('--selftest', $out, (Join-Path $pwd 'tests\photos')) -PassThru
           $null = $p.Handle
-          $done = $p.WaitForExit(3600000)
+          $done = $p.WaitForExit(9000000)
           if (-not $done) { Stop-Process $p -Force }
           Copy-Item publish\zoomclear.log $out -ErrorAction SilentlyContinue
           Get-ChildItem publish -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

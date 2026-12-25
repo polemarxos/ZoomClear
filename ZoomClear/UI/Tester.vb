@@ -6,7 +6,7 @@ Imports System.Windows.Forms
 
 ''' <summary>
 ''' ZoomClear.exe --selftest [folder for results] [folder with photos]: downloads the engine for PCs without a graphics card and
-''' the small models, cleans a spot like a user would, and takes pictures of every window. Used by the automatic build.
+''' the models, cleans two spots like a user would, and takes pictures of every window. Used by the automatic build.
 ''' </summary>
 Public Module Tester
     Private _out As String
@@ -23,10 +23,9 @@ Public Module Tester
         ' DoEvents would take the window's context away after every call, and awaited work would go on in another thread
         WindowsFormsSynchronizationContext.AutoInstall = False
         SynchronizationContext.SetSynchronizationContext(New WindowsFormsSynchronizationContext)
-        ' a PC without a card tries the models of small cards
-        ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
+        Cleaner.TestPixels = 300 * 300
         Try
-            Dim ids = Cleaner.Needs(New CleanOptions With {.Quality = "clean", .Faces = True}, Nothing)
+            Dim ids = Cleaner.Needs(Nothing)
             Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
             Say(Asset.Missing(ids).Count = 0, "models downloaded")
         Catch ex As Exception
@@ -51,17 +50,14 @@ Public Module Tester
         Say(e.Shared_ IsNot Nothing AndAlso e.Shared_.Flavor = "cuda13" AndAlso e.Assets().Length = 0, "CUDA 13 engine of LocalMind found: " & e.Shared_?.Tag)
         If e.Shared_ Is Nothing Then Return
         Try
-            ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
-            Dim small = Path.Combine(_out, "lm-in.png"), big = Path.Combine(_out, "lm-fast.png"), clean = Path.Combine(_out, "lm-clean.png")
-            ImageFiles.Save(ImageFiles.Load(Path.Combine(photos, "cat.jpg")).Crop(170, 80, 64, 64), small)
-            Task.Run(Sub() e.Enlarge(small, big, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
-            Say(ImageFiles.Load(big).W = 256, "LocalMind's engine enlarged a picture")
-            Task.Run(Sub() e.Restore(New List(Of (Input As String, Output As String)) From {(big, clean)}, _out, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
-            Say(ImageFiles.Load(clean).W = 256, "LocalMind's engine cleaned it with SeedVR2")
+            Dim small = Path.Combine(_out, "lm-in.png"), big = Path.Combine(_out, "lm-large.png")
+            ImageFiles.Save(ImageFiles.Load(Path.Combine(photos, "cat.jpg")).Crop(170, 80, 64, 64).Resize(256, 256), small)
+            ' the small SeedVR2, which this machine has
+            Dim e2 As New SdEngine(New GpuInfo With {.Name = card.Name, .VramBytes = 8L << 30})
+            Task.Run(Sub() e2.Enlarge(New List(Of (Input As String, Output As String)) From {(small, big)}, _out, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
+            Say(ImageFiles.Load(big).W = 256, "LocalMind's engine ran SeedVR2")
         Catch ex As Exception
             Say(False, "LocalMind's engine: " & ex.Message)
-        Finally
-            ModelPlan.Forced = Nothing
         End Try
     End Sub
 
@@ -121,54 +117,37 @@ Public Module Tester
             Say(f.Photo IsNot Nothing AndAlso f.Photo.W = 451, "photo opened")
             Shot(f, tag & "-1-photo")
             f.TestSpot(New Spot(150, 60, 160, 110))
-            f.TestOptions("max", 4)
-            Shot(f, tag & "-2-spot")
-            f.TestOptions("perfect", 4)
+            f.TestScale(4)
             Wait(2500)
             Say(f.TestMemory.Contains("RAM"), "bottom bar: " & f.TestMemory)
-            Shot(f, tag & "-2-flawless")
-            f.TestOptions("max", 4)
+            Shot(f, tag & "-2-spot")
             f.TestSpot(New Spot(170, 90, 40, 40))
             Shot(f, tag & "-3-small-spot")
             If full Then
-                For Each job In {(New Spot(150, 60, 160, 110), "fast", 4), (New Spot(170, 80, 64, 64), "clean", 2), (New Spot(170, 80, 40, 40), "fast", 8)}
+                For Each job In {(New Spot(170, 80, 40, 40), "small", 4), (New Spot(180, 70, 130, 110), "large", 2)}
                     f.TestSpot(job.Item1)
-                    f.TestOptions(job.Item2, job.Item3)
+                    f.TestScale(job.Item3)
                     Dim run_ = f.CleanAsync(False)
                     Wait(2500)
-                    If job.Item2 = "clean" Then Shot(f, tag & "-4-working")
-                    Dim ok = Finish(run_, 1500) AndAlso run_.IsCompletedSuccessfully AndAlso run_.Result
+                    If job.Item2 = "large" Then Shot(f, tag & "-4-working")
+                    Dim ok = Finish(run_, 6000) AndAlso run_.IsCompletedSuccessfully AndAlso run_.Result
                     Dim r = f.TestResult
-                    Say(ok AndAlso r.Picture.W = job.Item1.W * job.Item3 AndAlso r.Picture.H = job.Item1.H * job.Item3, $"{job.Item2} {job.Item3}x of {job.Item1.W} x {job.Item1.H}: {If(ok, r.Seconds.ToString("0.0") & " s, likeness " & Mixing.Locate(r.Before, r.Picture).Likeness.ToString("0.000"), run_.Exception?.ToString())}")
+                    Say(ok AndAlso r.Picture.W = job.Item1.W * job.Item3 AndAlso r.Picture.H = job.Item1.H * job.Item3, $"{job.Item2} spot {job.Item1.W} x {job.Item1.H}, {job.Item3}x: {If(ok, r.Seconds.ToString("0.0") & " s, likeness " & Mixing.Locate(r.Before, r.Picture).Likeness.ToString("0.000") & " " & r.Note, run_.Exception?.ToString())}")
                     If Not ok Then Continue For
-                    Say(Mixing.Locate(r.Before, r.Picture).Likeness > 0.9, "still the same picture")
-                    Shot(f, tag & $"-5-{job.Item2}-{job.Item3}x")
-                    ImageFiles.Save(r.Before, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-before.png"))
-                    ImageFiles.Save(r.Picture, Path.Combine(_out, $"spot-{job.Item2}-{job.Item3}x-after.png"))
+                    Say(Mixing.Locate(r.Before, r.Picture).Likeness > 0.86, "still the same picture")
+                    Shot(f, tag & $"-5-{job.Item2}")
+                    ImageFiles.Save(r.Before, Path.Combine(_out, $"spot-{job.Item2}-before.png"))
+                    ImageFiles.Save(r.Picture, Path.Combine(_out, $"spot-{job.Item2}-after.png"))
                 Next
                 Dim target = Path.Combine(_out, "saved.jpg"), last = f.TestResult
                 f.SaveResult(target)
                 Say(File.Exists(target) AndAlso ImageFiles.Load(target).W = last.Picture.W, "saved and opened again")
                 Dim whole = Mixing.PutBack(f.Photo, last.Spot, last.Picture, 2)
                 ImageFiles.Save(whole, Path.Combine(_out, "put-back.jpg"))
-                Finish(f.OpenAsync(Path.Combine(photos, "officers.jpg")), 30)
-                Using nets As New Nets(-1)
-                    Dim one = FaceFinder.Find(nets, f.Photo, CancellationToken.None).OrderByDescending(Function(q) q.W).FirstOrDefault()
-                    Say(one IsNot Nothing, "a face was found")
-                    f.TestSpot(New Spot(CInt(one.X - one.W * 0.4), CInt(one.Y - one.H * 0.4), CInt(one.W * 1.8), CInt(one.H * 1.8)).Inside(f.Photo.W, f.Photo.H))
-                End Using
-                f.TestOptions("fast", 2)
-                Dim face_ = f.CleanAsync(False)
-                Say(Finish(face_, 1500) AndAlso face_.IsCompletedSuccessfully AndAlso face_.Result AndAlso f.TestResult.FaceCount > 0, $"faces repaired: {f.TestResult?.FaceCount}, {f.TestResult?.Seconds:0.0} s" & If(face_.Exception Is Nothing, "", face_.Exception.ToString()))
-                Shot(f, tag & "-5-face")
             End If
             f.Size = f.MinimumSize
-            f.TestOptions("max", 4)
             Shot(f, tag & "-6-smallest-window")
-            f.TestOptions("perfect", 4)
-            Shot(f, tag & "-6-smallest-flawless")
             Dim gpu_ As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
-            ModelPlan.Forced = Nothing
             If full Then
                 ' a pretended LocalMind that keeps its models in another folder
                 Dim mind = Path.Combine(_out, "LocalMind"), store = Path.Combine(_out, "store", "Images")
@@ -192,13 +171,12 @@ Public Module Tester
                 Shot(d, tag & "-8-phone-on")
             End Using
             Finish(phone.StopAsync(), 10)
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_), "10-models")}
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_), "10-models"), (New ModelsDialog(Nothing), "11-models-no-card")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)
                 End Using
             Next
-            ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
         End Using
     End Sub
 End Module

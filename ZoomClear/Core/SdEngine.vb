@@ -66,15 +66,10 @@ Public Class SdEngine
         Return hit
     End Function
 
-    ' ---------- the three jobs ----------
+    ' ---------- the two jobs ----------
 
-    ''' <summary>Four times larger with 4xNomos8kSC.</summary>
-    Public Sub Enlarge(input As String, output As String, progress As Action(Of Double), ct As CancellationToken)
-        Run({"-M", "upscale", "--upscale-model", Asset.ById("nomos").Target(), "--upscale-tile-size", If(OnGpu, "192", "128"), "-i", input, "-o", output, "-v"}, output, progress, ct)
-    End Sub
-
-    ''' <summary>SeedVR2 cleans pictures that already have their final size. All parts of one spot share one loading of the model.</summary>
-    Public Sub Restore(files As List(Of (Input As String, Output As String)), folder As String, progress As Action(Of Double), ct As CancellationToken)
+    ''' <summary>SeedVR2 gives pictures that were stretched to their final size the detail of that size. All parts of one spot share one loading of the model.</summary>
+    Public Sub Enlarge(files As List(Of (Input As String, Output As String)), folder As String, progress As Action(Of Double), ct As CancellationToken)
         Dim script = Path.Combine(folder, "seedvr2.dgl")
         IO.File.WriteAllText(script, SeedScript(files, Asset.ById(Plan.Seed).Target(), Asset.ById("seedvae").Target(), OnGpu AndAlso VramGb < 15), New UTF8Encoding(False))
         Dim args As New List(Of String) From {"-M", "dgl", "--script", script, "-v"}
@@ -82,11 +77,11 @@ Public Class SdEngine
         Run(args.ToArray(), files.Last().Output, progress, ct)
     End Sub
 
-    ''' <summary>Redraws the picture with Noct Q V4 (a lighter model on small cards) and its 4-step Lightning LoRA, exactly as LocalMind does.</summary>
+    ''' <summary>Redraws the picture with Noct Q V4 and its 4-step Lightning LoRA, exactly as LocalMind does.</summary>
     Public Sub Redraw(input As String, output As String, w As Integer, h As Integer, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
         Dim lora = Asset.ById("lightning").Target()
         Dim args As New List(Of String) From {
-            "--diffusion-model", Asset.ById(Plan.Draw).Target(), "--vae", Asset.ById("qwenvae").Target(),
+            "--diffusion-model", Asset.ById("noct").Target(), "--vae", Asset.ById("qwenvae").Target(),
             "--llm", Asset.ById("qwenllm").Target(), "--llm_vision", Asset.ById("qwenvision").Target(),
             "--lora-model-dir", Path.GetDirectoryName(lora), "-p", Prompt.Text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
             "--cfg-scale", "1", "--steps", "4", "--sampling-method", "euler", "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
@@ -224,7 +219,7 @@ End Class
 
 ''' <summary>
 ''' What Noct Q V4 is asked to do. Always the same, in English, and not shown in the window. Chosen by comparing several on the
-''' same pictures (prompt-test.yml): one that listed skin, faces and text made the model draw skin and letters on the fur of a cat.
+''' same pictures: one that listed skin, faces and text made the model draw skin and letters on the fur of a cat.
 ''' </summary>
 Public Module Prompt
     Public Const Text As String = "Turn this blurry, compressed photo into a sharp, detailed version of the same photo, with the same content, the same shapes, the same colors and the same framing."

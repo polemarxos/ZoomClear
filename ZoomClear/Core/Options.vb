@@ -1,30 +1,12 @@
 ''' <summary>What the user chooses for one spot.</summary>
 Public Class CleanOptions
-    Public Shared ReadOnly Qualities As String() = {"fast", "clean", "max", "perfect"}
-
-    ''' <summary>The AI draws detail that the photo does not have.</summary>
-    Public ReadOnly Property Draws As Boolean
-        Get
-            Return Quality = "max" OrElse Quality = "perfect"
-        End Get
-    End Property
-
     ''' <summary>2, 4 or 8 times larger.</summary>
     Public Property Scale As Integer = 4
-    ''' <summary>fast = Nomos, clean = SeedVR2 as well, max = redrawn with Noct Q V4, perfect = redrawn closer and cleaned again at the final size.</summary>
-    Public Property Quality As String = "fast"
+    ''' <summary>False = gentle: a third of the photo as it is stays in the picture.</summary>
     Public Property Strong As Boolean = True
-    Public Property Faces As Boolean = True
-    ''' <summary>How much of the restored face is used, 0 to 1.</summary>
-    Public Property FaceAmount As Double = 0.8
-    ''' <summary>How much of the redrawn picture is used in "max", 0 to 1.</summary>
-    Public Property DetailAmount As Double = 0.8
 
     Public Sub Fix()
         If Not {2, 4, 8}.Contains(Scale) Then Scale = 4
-        If Not CleanOptions.Qualities.Contains(Quality) Then Quality = "fast"
-        FaceAmount = If(Double.IsFinite(FaceAmount), Math.Clamp(FaceAmount, 0, 1), 0.8)
-        DetailAmount = If(Double.IsFinite(DetailAmount), Math.Clamp(DetailAmount, 0, 1), 0.8)
     End Sub
 
     Public Function Copy() As CleanOptions
@@ -66,11 +48,11 @@ End Structure
 ''' <summary>What can and can't be done with a spot of a certain size.</summary>
 Public Module Limits
     ''' <summary>Under this many pixels the redrawing model would invent what it sees.</summary>
-    Public Const SmallestForMax As Integer = 48
+    Public Const SmallestToRedraw As Integer = 48
     Public Const MostOutput As Long = 40000000
 
-    Public Function MaxAllowed(s As Spot) As Boolean
-        Return Math.Min(s.W, s.H) >= SmallestForMax
+    Public Function RedrawAllowed(s As Spot) As Boolean
+        Return Math.Min(s.W, s.H) >= SmallestToRedraw
     End Function
 
     ''' <summary>The largest scale up to the wanted one that keeps the result at a sensible size.</summary>

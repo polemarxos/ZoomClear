@@ -43,17 +43,15 @@ Public Class PhoneServer
     Private ReadOnly _jobs As New ConcurrentDictionary(Of String, Job)
     Private ReadOnly _wrong As New ConcurrentDictionary(Of String, (Count As Integer, Until As DateTime))
     Private ReadOnly _run As Runner
-    Private ReadOnly _missing As Func(Of CleanOptions, String)
-    Private ReadOnly _allows As Func(Of String, Boolean)
+    Private ReadOnly _missing As Func(Of String)
     Private _key As String = ""
     Public Property Port As Integer
     ''' <summary>A phone has just used the server.</summary>
     Public Event Used As EventHandler
 
-    ''' <param name="missing">What still has to be downloaded on the PC for these options, or empty.</param>
-    Public Sub New(run As Runner, missing As Func(Of CleanOptions, String), allows As Func(Of String, Boolean))
+    ''' <param name="missing">What still has to be downloaded on the PC, or empty.</param>
+    Public Sub New(run As Runner, missing As Func(Of String))
         _run = run
-        _allows = allows
         _missing = missing
     End Sub
 
@@ -197,7 +195,7 @@ Public Class PhoneServer
         Dim post = HttpMethods.IsPost(c.Request.Method)
         Select Case p(0)
             Case "hello"
-                Await JsonAsync(c, New With {.app = "ZoomClear", .greek = Lang.Greek, .smallest = Limits.SmallestForMax, .qualities = CleanOptions.Qualities.Where(Function(q) _allows(q)).ToArray()})
+                Await JsonAsync(c, New With {.app = "ZoomClear", .greek = Lang.Greek, .smallest = Limits.SmallestToRedraw})
             Case "photo"
                 If post Then
                     RaiseEvent Used(Me, EventArgs.Empty)
@@ -239,11 +237,11 @@ Public Class PhoneServer
                 RaiseEvent Used(Me, EventArgs.Empty)
                 Using doc = Await JsonDocument.ParseAsync(c.Request.Body, Nothing, c.RequestAborted)
                     Dim r = doc.RootElement
-                    Dim o As New CleanOptions With {.Scale = r.GetProperty("scale").GetInt32(), .Quality = r.GetProperty("quality").GetString(), .Strong = r.GetProperty("strong").GetBoolean(), .Faces = r.GetProperty("faces").GetBoolean()}
+                    Dim o As New CleanOptions With {.Scale = r.GetProperty("scale").GetInt32(), .Strong = r.GetProperty("strong").GetBoolean()}
                     o.Fix()
                     Dim num = Function(n As String) CInt(Math.Clamp(Math.Round(r.GetProperty(n).GetDouble()), -100000, 100000))
                     Dim s = New Spot(num("x"), num("y"), num("w"), num("h")).Inside(ph.Picture.W, ph.Picture.H)
-                    Dim need = _missing(o)
+                    Dim need = _missing()
                     If need <> "" Then Throw New InvalidDataException(Lang.T("Λείπουν μοντέλα. Κατέβασέ τα πρώτα από τον υπολογιστή: ", "Some models are missing. Download them on the PC first: ") & need)
                     Dim id = Begin(ph, s, o)
                     Await JsonAsync(c, New With {.id = id})

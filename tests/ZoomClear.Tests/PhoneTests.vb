@@ -19,8 +19,10 @@ Public Class PhoneTests
         Return New CleanResult With {.Picture = big, .Before = p.Resize(Math.Max(1, p.W \ 3), Math.Max(1, p.H \ 3)).Resize(big.W, big.H), .Spot = spot, .Scale = o.Scale}
     End Function
 
+    Private Shared Missing As String = ""
+
     Private Shared Function Server() As PhoneServer
-        Return New PhoneServer(AddressOf Fake, Function(o) If(o.Quality = "clean", "SeedVR2", ""), Function(q) True)
+        Return New PhoneServer(AddressOf Fake, Function() Missing)
     End Function
 
     Private Shared Function Field(text As String, name As String) As String
@@ -39,11 +41,13 @@ Public Class PhoneTests
             Dim up = Await c.PostAsync("api/photo?name=cat.jpg", New ByteArrayContent(File.ReadAllBytes(Make.Photo("cat.jpg"))))
             Dim id = Field(Await up.Content.ReadAsStringAsync(), "id")
             Assert.Equal("image/jpeg", (Await c.GetAsync("api/photo/" & id)).Content.Headers.ContentType.MediaType)
-            Dim ask = Function(q As String) c.PostAsync("api/clean/" & id, New StringContent("{""x"":10.4,""y"":20,""w"":50,""h"":40,""scale"":4,""quality"":""" & q & """,""strong"":true,""faces"":false}"))
-            Dim no = Await ask("clean")
+            Dim ask = Function() c.PostAsync("api/clean/" & id, New StringContent("{""x"":10.4,""y"":20,""w"":50,""h"":40,""scale"":4,""strong"":true}"))
+            Missing = "SeedVR2"
+            Dim no = Await ask()
+            Missing = ""
             Assert.Equal(HttpStatusCode.BadRequest, no.StatusCode)
             Assert.Contains("SeedVR2", Await no.Content.ReadAsStringAsync())
-            Dim job = Field(Await (Await ask("fast")).Content.ReadAsStringAsync(), "id"), state = ""
+            Dim job = Field(Await (Await ask()).Content.ReadAsStringAsync(), "id"), state = ""
             For i = 1 To 100
                 state = Field(Await c.GetStringAsync("api/job/" & job), "state")
                 If state <> "run" Then Exit For

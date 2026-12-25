@@ -60,24 +60,41 @@ End Class
 
 Public Class ModelTests
     <Theory>
-    <InlineData(15.6, "seed7b", "noct")> <InlineData(16, "seed7b", "noct")> <InlineData(24, "seed7b", "noct")> <InlineData(12, "seed7b", "noct")>
-    <InlineData(8, "seed3b", "noct")> <InlineData(6, "seed3b", "qwenq4")> <InlineData(4, "seed3b", "")> <InlineData(0, "", "")>
-    Public Sub Models_follow_the_memory_of_the_card(gb As Double, seed As String, draw As String)
+    <InlineData(15.6, "seed7b", False)> <InlineData(24, "seed7b", False)> <InlineData(12, "seed7b", False)> <InlineData(8, "seed3b", False)> <InlineData(6, "seed3b", True)> <InlineData(0, "seed3b", True)>
+    Public Sub SeedVR2_follows_the_memory_of_the_card(gb As Double, seed As String, slow As Boolean)
         Dim p = ModelPlan.ForVram(gb)
-        Assert.Equal((seed, draw), (p.Seed, p.Draw))
+        Assert.Equal((seed, slow), (p.Seed, p.Slow))
     End Sub
 
     <Fact>
-    Public Sub Every_needed_file_is_known()
-        For Each gb In {0, 4, 6, 8, 12, 16}
+    Public Sub Only_Noct_Q_and_SeedVR2_are_used()
+        For Each gb In {0, 6, 8, 16}
             For Each name In {"NVIDIA GeForce RTX", "AMD Radeon"}
-                For Each id In ModelPlan.Everything(If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}))
-                    Assert.NotNull(Asset.ById(id))
-                Next
+                Dim n = Cleaner.Needs(If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}))
+                For Each id In n : Assert.NotNull(Asset.ById(id)) : Next
+                Assert.Equal({"noct", "lightning", "qwenvae", "qwenllm", "qwenvision", If(gb = 16, "seed7b", "seed3b"), "seedvae"}, n.Where(Function(x) Not x.StartsWith("sd-")))
             Next
         Next
+        Assert.DoesNotContain(Asset.All, Function(a) {"nomos", "codeformer", "yunet", "onnxruntime", "directml", "qwenq4"}.Contains(a.Id))
         Assert.Equal(Asset.All.Length, Asset.All.Select(Function(a) a.Id).Distinct().Count())
         For Each a In Asset.All : Assert.Matches("^[0-9a-f]{64}$", a.Sha256) : Next
+    End Sub
+
+    <Fact>
+    Public Sub Old_models_are_deleted_and_the_others_stay()
+        Dim dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime"), keep = Path.Combine(dir, "NoctQ_V4_int8_convrot.safetensors")
+        Directory.CreateDirectory(dir) : Directory.CreateDirectory(onnx)
+        For Each f In {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "codeformer-21710e7a.part"} : File.WriteAllText(Path.Combine(dir, f), "1234") : Next
+        File.WriteAllText(Path.Combine(onnx, "onnxruntime.dll"), "1234") : File.WriteAllText(keep, "x")
+        Try
+            Assert.Equal(20L, Retired.Remove())
+            Assert.True(File.Exists(keep))
+            Assert.False(Directory.Exists(onnx))
+            Assert.Equal({keep}, Directory.GetFiles(dir))
+            Assert.Equal(0L, Retired.Remove())
+        Finally
+            File.Delete(keep)
+        End Try
     End Sub
 
     <Fact>
@@ -114,7 +131,7 @@ Public Class ModelTests
                 LocalMindModels.Folder = chosen
                 Assert.Equal(f, LocalMindModels.Find(a))
             Next
-            Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "noct", "codeformer"}).Select(Function(x) x.Id))
+            Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "noct", "seedvae"}).Select(Function(x) x.Id))
         Finally
             LocalMindModels.Folder = ""
             Directory.Delete(dir, True)
@@ -141,13 +158,12 @@ Public Class ModelTests
                 LocalMindModels.Folder = chosen
                 Assert.Equal(exe, LocalMindEngine.Find(card).Exe)
             Next
-            Dim fast As New CleanOptions With {.Quality = "fast", .Faces = False}
-            Assert.Equal({"nomos"}, Cleaner.Needs(fast, card))
-            Assert.DoesNotContain("sd-cuda", Cleaner.Needs(fast, New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 16L << 30}))
+            Assert.DoesNotContain("sd-cuda", Cleaner.Needs(card))
+            Assert.DoesNotContain("sd-cuda", Cleaner.Needs(New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 16L << 30}))
             ' other NVIDIA cards leave CUDA 13 alone and take CUDA 12
             Dim older As New GpuInfo With {.Name = "NVIDIA GeForce RTX 4070", .VramBytes = 12L << 30}
             Assert.Null(LocalMindEngine.Find(older))
-            Assert.Contains("sd-cuda", Cleaner.Needs(fast, older))
+            Assert.Contains("sd-cuda", Cleaner.Needs(older))
             For Each c In {("NVIDIA GeForce RTX 5070 Ti", 581.57, "cuda13"), ("NVIDIA GeForce RTX 5060 Laptop GPU", 0.0, "cuda13"), ("NVIDIA GeForce RTX 5090", 572.16, "cuda12"),
                            ("NVIDIA GeForce RTX 4090", 581.57, "cuda12"), ("NVIDIA GeForce GTX 1050 Ti", 581.57, "cuda12"), ("NVIDIA RTX 5000 Ada Generation", 581.57, "cuda12")}
                 Assert.Equal(c.Item3, LocalMindEngine.KindFor(c.Item1, c.Item2))
@@ -157,7 +173,7 @@ Public Class ModelTests
             Assert.Equal(0.0, LocalMindEngine.DriverOf(""))
             LocalMindEngine.Find(card).MarkFailed()
             Assert.Null(LocalMindEngine.Find(card))
-            Assert.Contains("sd-cuda", Cleaner.Needs(fast, card))
+            Assert.Contains("sd-cuda", Cleaner.Needs(card))
         Finally
             LocalMindModels.Folder = ""
             If File.Exists(mark) Then File.Delete(mark)
@@ -256,36 +272,9 @@ Public Class MixingTests
     End Sub
 
     <Fact>
-    Public Sub Flawless_uses_every_model_and_looks_closer()
-        Dim card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
-        Dim n = Cleaner.Needs(New CleanOptions With {.Quality = "perfect"}, card)
-        For Each id In {"nomos", "noct", "lightning", "seed7b", "seedvae"} : Assert.Contains(id, n) : Next
-        Assert.False(ModelPlan.ForVram(4).Allows("perfect"))
-        Assert.Equal(("max", "clean", "fast"), (Cleaner.Below("perfect"), Cleaner.Below("max"), Cleaner.Below("clean")))
-        Assert.Equal(0.5, Cleaner.Surroundings("perfect", New Spot(0, 0, 60, 60)))
-        Assert.InRange(Cleaner.Surroundings("perfect", New Spot(0, 0, 438, 355)), 0.1, 0.2)
-        Assert.Equal(0.5, Cleaner.Surroundings("max", New Spot(0, 0, 438, 355)))
-    End Sub
-
-    ''' <summary>The whole "flawless" job with the real models; only started by flawless.yml (about an hour on a processor).</summary>
-    <Fact>
-    Public Sub Flawless_for_real()
-        Dim place = Environment.GetEnvironmentVariable("FLAWLESS_OUT")
-        If String.IsNullOrEmpty(place) Then Return
-        ModelPlan.Forced = New ModelPlan With {.Seed = "seed7b", .Draw = "noct"}
-        Cleaner.TestPixels = 384 * 384
-        Try
-            Dim o As New CleanOptions With {.Quality = "perfect", .Scale = 4, .Faces = False}
-            Downloader.EnsureAsync(Cleaner.Needs(o, Nothing), Nothing, Threading.CancellationToken.None).GetAwaiter().GetResult()
-            Dim r = New Cleaner(Nothing).Run(ImageFiles.Load(Make.Photo("cat.jpg")), New Spot(180, 70, 130, 110), o, Nothing, Threading.CancellationToken.None)
-            ImageFiles.Save(r.Before, Path.Combine(place, "before.png")) : ImageFiles.Save(r.Picture, Path.Combine(place, "after.png"))
-            File.WriteAllText(Path.Combine(place, "note.txt"), r.Note & " " & r.Seconds)
-            Assert.Equal((520, 440), (r.Picture.W, r.Picture.H))
-            Assert.Equal("", r.Note)
-        Finally
-            ModelPlan.Forced = Nothing
-            Cleaner.TestPixels = 0
-        End Try
+    Public Sub Large_spots_are_looked_at_from_closer()
+        Assert.Equal(0.5, Cleaner.Surroundings(New Spot(0, 0, 60, 60)))
+        Assert.InRange(Cleaner.Surroundings(New Spot(0, 0, 438, 355)), 0.1, 0.2)
     End Sub
 
     <Fact>
