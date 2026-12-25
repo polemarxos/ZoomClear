@@ -619,6 +619,12 @@ Public Class MainForm
         _scale.Value = scale.ToString()
         Remember()
     End Sub
+    Friend Sub TestShow(r As CleanResult)
+        _result = r
+        Switch_(True)
+        Say($"{r.Picture.W} × {r.Picture.H}")
+        Refresh_()
+    End Sub
     Friend Sub TestSpot(s As Spot)
         _view.Spot = s
         Refresh_()

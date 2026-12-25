@@ -23,6 +23,7 @@ Public Module Tester
         ' DoEvents would take the window's context away after every call, and awaited work would go on in another thread
         WindowsFormsSynchronizationContext.AutoInstall = False
         SynchronizationContext.SetSynchronizationContext(New WindowsFormsSynchronizationContext)
+        If opts.Length = 6 Then Return Shots(photos, opts)
         ' a PC without a card tries the models of small cards
         ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
         Try
@@ -64,6 +65,39 @@ Public Module Tester
             ModelPlan.Forced = Nothing
         End Try
     End Sub
+
+    ''' <summary>Pictures for the web page: one real "flawless" job, shown in both languages. opts: x y w h scale pixels.</summary>
+    Private Function Shots(photo As String, opts As String()) As Integer
+        Dim n = opts.Select(Function(o) Integer.Parse(o)).ToArray(), stem = Path.GetFileNameWithoutExtension(photo)
+        ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
+        Cleaner.TestPixels = n(5)
+        Dim s As New Spot(n(0), n(1), n(2), n(3)), o_ As New CleanOptions With {.Quality = "perfect", .Scale = n(4), .Faces = False}
+        Dim ids = Cleaner.Needs(o_, Nothing), r As CleanResult = Nothing
+        Task.Run(Async Function()
+                     Await Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)
+                     r = New Cleaner(Nothing).Run(ImageFiles.Load(photo), s, o_, Nothing, CancellationToken.None)
+                 End Function).GetAwaiter().GetResult()
+        ImageFiles.Save(r.Before, Path.Combine(_out, stem & "-before.png")) : ImageFiles.Save(r.Picture, Path.Combine(_out, stem & "-after.png"))
+        File.WriteAllText(Path.Combine(_out, "note.txt"), r.Note & " " & r.Seconds.ToString("0"))
+        For Each el In {True, False}
+            For Each dark In {True, False}
+                Lang.Greek = el : Theme.Dark = dark
+                Dim tag = $"{stem}-{If(el, "el", "en")}-{If(dark, "dark", "light")}"
+                Dim settings As New AppSettings With {.WindowW = Dip(1320), .WindowH = Dip(840), .Device = "cpu", .PhoneKey = "ABCD2345"}
+                Using f As New MainForm(settings, Program.MakePhone(settings))
+                    f.Show()
+                    Finish(f.OpenAsync(photo), 30)
+                    f.TestOptions("perfect", n(4))
+                    f.TestSpot(s)
+                    Shot(f, tag & "-spot")
+                    f.TestShow(r)
+                    Shot(f, tag & "-result")
+                    f.Close()
+                End Using
+            Next
+        Next
+        Return 0
+    End Function
 
     Private Sub Wait(ms As Integer)
         Dim t = Stopwatch.StartNew()
