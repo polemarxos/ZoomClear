@@ -44,7 +44,7 @@ Public Module Program
             End If
             Updater.RemoveOld()
             Log.Write($"ZoomClear {Updater.Current().ToString(3)} on {Environment.OSVersion.VersionString}, " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Name} {g.VramGb:0.#} GB")))
-            If Not LocalMindModels.IsLocalMind(settings.LocalMindFolder) Then settings.LocalMindFolder = LocalMindModels.Guess()
+            LocalMindModels.Search()
             LocalMindModels.Folder = settings.LocalMindFolder
             Dim phone = MakePhone(settings)
             Dim file_ = args.FirstOrDefault(Function(a) File.Exists(a))

@@ -18,15 +18,15 @@ Public Class ModelsDialog
     Inherits DialogBase
 
     Public Sub New(gpu As GpuInfo)
-        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 430)
+        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 440)
         Dim plan = ModelPlan.ForCard(gpu)
         AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 492, 28, False, 12, True)
         AddLabel(Lang.T("Το ZoomClear διάλεξε τα μοντέλα που ταιριάζουν στη μνήμη της. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear chose the models that suit its memory. They are downloaded once; after that everything runs on your PC."), 24, 50, 492, 44, True)
         Dim y = 104
         Dim row = Sub(name As String, models As String, ids As String())
-                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size)
-                      AddLabel(name, 24, y, 330, 22, False, 10, True)
-                      Dim size = AddLabel(If(ids.Length = 0, "", If(left = 0, Lang.T("Έτοιμο", "Ready"), Fmt.Bytes(left))), 360, y, 156, 22, True)
+                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), mind = LocalMindModels.Reused(ids).Count > 0
+                      AddLabel(name, 24, y, 290, 22, False, 10, True)
+                      Dim size = AddLabel(If(ids.Length = 0, "", If(mind, "LocalMind · ", "") & If(left = 0, Lang.T("έτοιμο", "ready"), Fmt.Bytes(left))), 320, y, 196, 22, True)
                       size.TextAlign = ContentAlignment.TopRight
                       AddLabel(models, 24, y + 23, 492, 20, True, 9)
                       y += 56
@@ -36,8 +36,25 @@ Public Class ModelsDialog
         row(Lang.T("Γρήγορη και πρόσωπα", "Fast and faces"), "4xNomos8kSC · CodeFormer", base)
         row(Lang.T("Καθαρή", "Clean"), If(plan.Seed = "", no, Asset.ById(If(plan.Seed = "", "nomos", plan.Seed)).Title), If(plan.Seed = "", {}, {plan.Seed, "seedvae"}))
         row(Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), If(plan.Draw = "", no, Asset.ById(If(plan.Draw = "", "nomos", plan.Draw)).Title & " · Lightning"), If(plan.Draw = "", {}, {plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"}))
-        AddLabel(If(LocalMindModels.IsLocalMind(LocalMindModels.Folder), Lang.T("Βρέθηκε το LocalMind: όσα μοντέλα έχει ήδη χρησιμοποιούνται από εκεί.", "LocalMind was found: the models it already has are used from there."),
-                    Lang.T("Αν έχεις το LocalMind, διάλεξε τον φάκελό του στις ρυθμίσεις για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind, choose its folder in the settings so that its models are not downloaded again.")), 24, y + 8, 492, 44, True, 9)
+        Dim reused = LocalMindModels.Reused(ModelPlan.Everything(gpu)), roots = LocalMindModels.Roots()
+        Dim about As String
+        If reused.Count > 0 Then
+            about = Lang.T($"Από το LocalMind: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From LocalMind: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
+        ElseIf roots.Count > 0 Then
+            about = Lang.T("Στο LocalMind δεν βρέθηκε κανένα από αυτά τα μοντέλα. Έψαξα εδώ: ", "None of these models were found in LocalMind. Searched: ") & String.Join(", ", roots.Take(2))
+        Else
+            about = Lang.T("Αν έχεις το LocalMind, διάλεξε τον φάκελό του για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind, choose its folder so that its models are not downloaded again.")
+        End If
+        Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder")
+        pick.Location = New Point(Dip(516) - pick.Width, Dip(y + 6))
+        AddHandler pick.Click, Sub()
+                                   Dim f = AskFolder(Me)
+                                   If f = "" Then Return
+                                   LocalMindModels.Folder = f
+                                   DialogResult = DialogResult.Retry
+                               End Sub
+        Body.Controls.Add(pick)
+        AddLabel(about, 24, y + 4, 370, 62, True, 9).AutoEllipsis = True
         Dim everything = ModelPlan.Everything(gpu), total = Asset.Missing(everything).Sum(Function(a) a.Size)
         If total > 0 Then
             Dim all = AddButton(Lang.T("Κατέβασέ τα όλα", "Download all") & $" ({Fmt.Bytes(total)})", Look.Primary, DialogResult.None)
@@ -49,6 +66,28 @@ Public Class ModelsDialog
         End If
         AddButton(If(total > 0, Lang.T("Αργότερα", "Later"), "OK"), Look.Normal, DialogResult.Cancel)
     End Sub
+
+    Public Shared Sub Open(owner As IWin32Window, gpu As GpuInfo, settings As AppSettings)
+        Do
+            Using d As New ModelsDialog(gpu)
+                If d.ShowDialog(owner) <> DialogResult.Retry Then Return
+            End Using
+            settings.LocalMindFolder = LocalMindModels.Folder
+            settings.Save()
+        Loop
+    End Sub
+
+    ''' <summary>Asks for a folder with models; empty when nothing useful was chosen.</summary>
+    Public Shared Function AskFolder(owner As IWin32Window) As String
+        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή ο φάκελος με τα μοντέλα του", "LocalMind's folder, or the folder with its models")}
+            Dim now = LocalMindModels.Roots().FirstOrDefault()
+            If now IsNot Nothing Then d.InitialDirectory = now
+            If d.ShowDialog(owner) <> DialogResult.OK Then Return ""
+            If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 Then Return d.SelectedPath
+        End Using
+        MsgDialog.Info(owner, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή τον φάκελο όπου αποθηκεύει τα μοντέλα του.", "Choose the folder that contains LocalMind.exe, or the folder where it stores its models."))
+        Return ""
+    End Function
 
     Private Sub Fetch(ids As String())
         Using d As New DownloadDialog(ids)
@@ -219,7 +258,9 @@ Public Class SettingsDialog
         Dim log_ As New Btn("", "info") With {.Top = Dip(292)}
         log_.Left = Dip(556) - log_.Width : open_.Left = log_.Left - Dip(8) - open_.Width : models.Left = open_.Left - Dip(8) - models.Width
         AddHandler models.Click, Sub()
-                                     Using d As New ModelsDialog(Gpu.Choose(_device.Value)) : d.ShowDialog(Me) : End Using
+                                     ModelsDialog.Open(Me, Gpu.Choose(_device.Value), _set)
+                                     _folder = LocalMindModels.Folder
+                                     ShowMind()
                                  End Sub
         AddHandler open_.Click, Sub() Shell_.Open(Paths.Tools)
         AddHandler log_.Click, Sub() If File.Exists(Log.FilePath) Then Shell_.Open(Log.FilePath)
@@ -238,22 +279,15 @@ Public Class SettingsDialog
     End Sub
 
     Private Sub ShowMind()
-        _mind.Text = If(LocalMindModels.IsLocalMind(_folder), _folder, Lang.T("Δεν έχει οριστεί", "Not set"))
+        Dim r = If(_folder <> "", LocalMindModels.RootsOf(_folder), LocalMindModels.Roots())
+        _mind.Text = If(r.Count > 0, r(0), Lang.T("Δεν βρέθηκε", "Not found"))
     End Sub
 
     Private Sub ChooseMind()
-        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind (εκεί που είναι το LocalMind.exe)", "LocalMind's folder (where LocalMind.exe is)")}
-            If _folder <> "" Then d.InitialDirectory = _folder
-            If d.ShowDialog(Me) <> DialogResult.OK Then Return
-            Dim f = d.SelectedPath
-            If Path.GetFileName(f).Equals("Models", StringComparison.OrdinalIgnoreCase) Then f = Path.GetDirectoryName(f)
-            If Not LocalMindModels.IsLocalMind(f) Then
-                MsgDialog.Info(Me, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe και τον φάκελο Models.", "Choose the folder that contains LocalMind.exe and the Models folder."))
-                Return
-            End If
-            _folder = f
-            ShowMind()
-        End Using
+        Dim f = ModelsDialog.AskFolder(Me)
+        If f = "" Then Return
+        _folder = f
+        ShowMind()
     End Sub
 
     ''' <summary>True when the window has to be built again.</summary>

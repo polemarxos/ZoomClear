@@ -142,6 +142,20 @@ Public Module Tester
             Shot(f, tag & "-6-smallest-window")
             Dim gpu_ As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
             ModelPlan.Forced = Nothing
+            If full Then
+                ' a pretended LocalMind that keeps its models in another folder
+                Dim mind = Path.Combine(_out, "LocalMind"), store = Path.Combine(_out, "store", "Images")
+                Directory.CreateDirectory(Path.Combine(mind, "Data")) : Directory.CreateDirectory(store)
+                File.WriteAllText(Path.Combine(mind, "Data", "settings.json"), "{""ModelsFolder"": """ & Path.GetDirectoryName(store).Replace("\", "\\") & """}")
+                For Each id In {"qwenvae", "lightning"}
+                    Using s = File.Create(Path.Combine(store, id & ".safetensors")) : s.SetLength(Asset.ById(id).Size) : End Using
+                Next
+                LocalMindModels.Folder = mind
+                Say(LocalMindModels.Reused({"qwenvae", "lightning", "noct"}).Count = 2, "models of LocalMind found in another folder")
+            Else
+                LocalMindModels.Folder = ""
+                Directory.Delete(Path.Combine(_out, "store"), True)
+            End If
             Using d As New PhoneDialog(settings, phone)
                 d.Show(f)
                 Shot(d, tag & "-7-phone-off")

@@ -135,7 +135,7 @@ Public Class MainForm
         If Not _set.ModelsAsked Then
             _set.ModelsAsked = True
             _set.Save()
-            Using d As New ModelsDialog(gpu_) : d.ShowDialog(Me) : End Using
+            ModelsDialog.Open(Me, gpu_, _set)
         End If
         If _set.PhoneAtStart AndAlso Not _phone.IsRunning Then
             Try

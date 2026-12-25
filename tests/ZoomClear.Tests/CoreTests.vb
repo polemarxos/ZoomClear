@@ -98,6 +98,30 @@ Public Class ModelTests
     End Sub
 
     <Fact>
+    Public Sub LocalMind_can_keep_its_models_elsewhere_and_complete_them()
+        Dim dir = Paths.NewTemp()
+        Try
+            Dim app = Path.Combine(dir, "LocalMind"), store = Path.Combine(dir, "AI", "Store"), a = Asset.ById("lightning")
+            Dim repo = Path.Combine(store, "Images", "repo"), f = Path.Combine(repo, "x.safetensors")
+            Directory.CreateDirectory(Path.Combine(app, "Data")) : Directory.CreateDirectory(Path.Combine(app, "Models")) : Directory.CreateDirectory(repo)
+            File.WriteAllText(Path.Combine(app, "Data", "settings.json"), System.Text.Json.JsonSerializer.Serialize(New With {.Language = "el", .ModelsFolder = store}))
+            ' LocalMind has made the file longer; without its note about the first size it is not taken
+            Using s = File.Create(f) : s.SetLength(a.Size + 73) : End Using
+            LocalMindModels.Folder = app
+            Assert.Null(LocalMindModels.Find(a))
+            File.WriteAllText(f & ".lmfix", a.Size.ToString())
+            For Each chosen In {app, store, repo}
+                LocalMindModels.Folder = chosen
+                Assert.Equal(f, LocalMindModels.Find(a))
+            Next
+            Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "noct", "codeformer"}).Select(Function(x) x.Id))
+        Finally
+            LocalMindModels.Folder = ""
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub The_script_names_every_part()
         Dim files As New List(Of (Input As String, Output As String)) From {("C:\a b\in0.png", "C:\a b\out0.png"), ("C:\a b\in1.png", "C:\a b\out1.png")}
         Dim t = SdEngine.SeedScript(files, "C:\m\dit.safetensors", "C:\m\vae.safetensors", False)
