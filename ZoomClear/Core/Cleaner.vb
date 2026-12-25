@@ -33,35 +33,40 @@ Public Class Cleaner
     Public Shared Function Needs(o As CleanOptions, gpu As GpuInfo) As String()
         Dim e As New SdEngine(gpu)
         o = o.Copy()
-        While Not e.Plan.Allows(o.Quality) : o.Quality = If(o.Quality = "max", "clean", "fast") : End While
+        While Not e.Plan.Allows(o.Quality) : o.Quality = Below(o.Quality) : End While
         Dim l As New List(Of String)
         l.AddRange(e.Assets())
         l.Add("nomos")
         If o.Faces Then l.AddRange({"onnxruntime", "directml", "yunet", "codeformer"})
-        If o.Quality = "clean" Then l.AddRange({e.Plan.Seed, "seedvae"})
-        If o.Quality = "max" Then l.AddRange({e.Plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"})
+        If o.Quality = "clean" OrElse o.Quality = "perfect" Then l.AddRange({e.Plan.Seed, "seedvae"})
+        If o.Draws Then l.AddRange({e.Plan.Draw, "qwenvae", "qwenllm", "qwenvision", "lightning"})
         Return l.ToArray()
+    End Function
+
+    ''' <summary>What is used instead when a quality is not possible.</summary>
+    Public Shared Function Below(quality As String) As String
+        Return If(quality = "perfect", "max", If(quality = "max", "clean", "fast"))
     End Function
 
     Public Function Run(photo As Pic, spot As Spot, options As CleanOptions, report As Action(Of StepReport), ct As CancellationToken) As CleanResult
         Dim clock = Stopwatch.StartNew()
         Dim o = options.Copy()
         o.Fix()
-        While Not _engine.Plan.Allows(o.Quality) : o.Quality = If(o.Quality = "max", "clean", "fast") : End While
+        While Not _engine.Plan.Allows(o.Quality) : o.Quality = Below(o.Quality) : End While
         spot = spot.Inside(photo.W, photo.H)
         If Not spot.Usable Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μικρό. Κάνε μεγαλύτερο πλαίσιο.", "The spot is too small. Draw a larger frame."))
         If Limits.TooLarge(spot) Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μεγάλο. Κάνε μικρότερο πλαίσιο.", "The spot is too large. Draw a smaller frame."))
         Dim notes As New List(Of String)
         Dim scale = Limits.BestScale(spot, o.Scale)
         If scale < o.Scale Then notes.Add(Lang.T($"Μεγάλο σημείο: έγινε {scale}× αντί για {o.Scale}×.", $"Large spot: {scale}× was used instead of {o.Scale}×."))
-        If o.Quality = "max" AndAlso Not Limits.MaxAllowed(spot) Then
+        If o.Draws AndAlso Not Limits.MaxAllowed(spot) Then
             o.Quality = "clean"
             If Not _engine.Plan.Allows("clean") OrElse Asset.Missing({_engine.Plan.Seed, "seedvae"}).Count > 0 Then o.Quality = "fast"
-            notes.Add(Lang.T("Πολύ μικρό σημείο για «Μέγιστη λεπτομέρεια»: το AI θα μάντευε τι δείχνει, οπότε έγινε μόνο καθάρισμα.", "This spot is too small for ""Maximum detail"": the AI would guess what it shows, so it was only cleaned."))
+            notes.Add(Lang.T("Πολύ μικρό σημείο για αυτή την ποιότητα: το AI θα μάντευε τι δείχνει, οπότε έγινε μόνο καθάρισμα.", "This spot is too small for this quality: the AI would guess what it shows, so it was only cleaned."))
         End If
 
         ' the share of the progress bar each step gets
-        Dim faceShare = If(o.Faces, 0.12, 0.0), extra = If(o.Quality = "fast", 0.0, If(o.Quality = "clean", 0.5, 0.65))
+        Dim faceShare = If(o.Faces, 0.12, 0.0), extra = If(o.Quality = "fast", 0.0, If(o.Quality = "clean", 0.5, If(o.Quality = "max", 0.65, 0.75)))
         Dim baseShare = 1 - faceShare - extra
         Dim from = 0.0
         Dim say = Sub(text As String, share As Double, f As Double) report?.Invoke(New StepReport With {.Text = text, .Fraction = Math.Min(1, from + share * f)})
@@ -70,7 +75,7 @@ Public Class Cleaner
         Try
             ' everything works on the spot with its surroundings; they are cut off at the end. The redrawing model needs many of them:
             ' a close-up of fur alone looks like skin to it, with the eyes in view it knows that it is a cat
-            Dim around = If(o.Quality = "max", spot.Around(0.5, 64, photo.W, photo.H), spot.Around(0.1, 16, photo.W, photo.H))
+            Dim around = If(o.Draws, spot.Around(Surroundings(o.Quality, spot), 64, photo.W, photo.H), spot.Around(0.1, 16, photo.W, photo.H))
             Dim source = photo.Crop(around.X, around.Y, around.W, around.H)
             Dim tw = around.W * scale, th = around.H * scale
             Dim plain = source.Resize(tw, th)
@@ -105,17 +110,25 @@ Public Class Cleaner
                 from += faceShare
             End If
 
-            If o.Quality = "max" AndAlso o.DetailAmount > 0 Then
+            If o.Quality = "perfect" OrElse (o.Quality = "max" AndAlso o.DetailAmount > 0) Then
+                Dim full = o.Quality = "perfect", share = If(full, extra * 0.6, extra)
                 Dim t4 = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail")
-                say(t4, extra, 0.02)
+                say(t4, share, 0.02)
                 Dim changed = 0.0
                 ' half of the untouched picture goes along: the first step wipes away faint texture that tells the model what it sees
-                Dim drawn = Redraw(done, Mixing.Blend(plain, done, 0.5), folder, changed, Sub(f) say(t4, extra, 0.1 + 0.85 * f), ct)
+                Dim drawn = Redraw(done, Mixing.Blend(plain, done, 0.5), folder, changed, Sub(f) say(t4, share, 0.1 + 0.85 * f), ct)
                 If drawn Is Nothing Then
-                    notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το αποτέλεσμα χωρίς «Μέγιστη λεπτομέρεια».", "The AI changed what the photo shows, so the result without ""Maximum detail"" was kept."))
+                    notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το αποτέλεσμα χωρίς τη λεπτομέρεια του AI.", "The AI changed what the photo shows, so the result without its detail was kept."))
                 Else
-                    done = Mixing.Blend(done, drawn, o.DetailAmount)
+                    done = Mixing.Blend(done, drawn, If(full, 1, o.DetailAmount))
                     If changed > 0.01 Then notes.Add(Lang.T("Το AI πρόσθεσε κάτι που δεν υπήρχε. Σε εκείνα τα σημεία κράτησα την καθαρισμένη φωτογραφία.", "The AI added something that was not there. Those places were taken from the cleaned photo."))
+                End If
+                from += share
+                If full Then
+                    ' the model drew at its own size; made sharp again at the final one
+                    Dim t5 = Lang.T("Τελικό καθάρισμα", "Final cleaning")
+                    say(t5, extra - share, 0.02)
+                    done = Mixing.MatchColors(done, Restore(done, folder, Sub(f) say(t5, extra - share, f), ct))
                 End If
             End If
 
@@ -131,6 +144,15 @@ Public Class Cleaner
             Catch
             End Try
         End Try
+    End Function
+
+    ''' <summary>
+    ''' How much around the spot the redrawing model sees. "perfect" looks closer, so that the spot itself gets more of the model's
+    ''' pixels; a small spot still needs a lot around it to be understood.
+    ''' </summary>
+    Public Shared Function Surroundings(quality As String, s As Spot) As Double
+        If quality <> "perfect" Then Return 0.5
+        Return Math.Clamp(0.5 - (Math.Max(s.W, s.H) - 150) / 750.0, 0.15, 0.5)
     End Function
 
     Private Function Enlarge(source As Pic, scale As Integer, folder As String, progress As Action(Of Double), ct As CancellationToken) As Pic
@@ -202,10 +224,13 @@ Public Class Cleaner
         Return r
     End Function
 
+    ''' <summary>Only for tests: a picture that a processor can draw in half an hour.</summary>
+    Friend Shared Property TestPixels As Double
+
     ''' <summary>The size the model works at: about one megapixel (two on large cards), sides that divide by 32.</summary>
     Public Shared Function DrawSize(w As Integer, h As Integer, vramGb As Double) As (W As Integer, H As Integer)
-        Dim most = If(vramGb >= 15, 2100000.0, 1050000.0)
-        Dim k = Math.Sqrt(Math.Clamp(CDbl(w) * h, 1000000.0, most) / (CDbl(w) * h))
+        Dim most = If(TestPixels > 0, TestPixels, If(vramGb >= 15, 2100000.0, 1050000.0))
+        Dim k = Math.Sqrt(Math.Clamp(CDbl(w) * h, Math.Min(1000000.0, most), most) / (CDbl(w) * h))
         Return (Math.Clamp(CInt(Math.Round(w * k / 32)) * 32, 256, 2560), Math.Clamp(CInt(Math.Round(h * k / 32)) * 32, 256, 2560))
     End Function
 
@@ -220,7 +245,7 @@ Public Class Cleaner
         Dim place = Mixing.Locate(input, drawn), far = Mixing.ColorDistance(input, drawn)
         Log.Write($"Redrawn picture: likeness {place.Likeness:0.000}, colours {far:0.0}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
         If Not SameThing(place.Likeness, far) Then Return Nothing
-        Dim checked = Mixing.Guard(input, Mixing.MoveBack(Mixing.MatchColors(input, drawn), place, input), changed)
+        Dim checked = Mixing.Guard(input, Mixing.MatchColors(input, Mixing.MoveBack(drawn, place, input)), changed)
         Log.Write($"Changed places taken back: {changed * 100:0.0} %")
         If changed > 0.3 Then Return Nothing
         Return Fit(checked, p.W, p.H)

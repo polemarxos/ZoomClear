@@ -20,10 +20,11 @@ Get **`ZoomClear-Setup-x.y.z.exe`** from the [latest release](https://github.com
 | Fast | Removes noise, blur and JPEG marks | [4xNomos8kSC](https://huggingface.co/Phips/4xNomos8kSC) |
 | Clean | For hard, very blurry spots | [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) |
 | Maximum detail | The AI adds texture and detail | [Noct Q V4](https://huggingface.co/Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1) with [Lightning](https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning) |
+| Flawless | Everything together: redrawn from closer up, then cleaned again at the final size. The cleanest picture, and the slowest | Noct Q V4, then SeedVR2 |
 
 Faces are found and repaired with CodeFormer, if you leave that on.
 
-**Good to know:** where a photo has no detail, AI can only guess. Faces, letters and numbers can come out sharp and still be wrong, so don't use the result as proof of what was there. ZoomClear compares every redrawn picture with the photo and takes back what does not belong, and it does not offer Maximum detail for very small spots.
+**Good to know:** where a photo has no detail, AI can only guess. Faces, letters and numbers can come out sharp and still be wrong, so don't use the result as proof of what was there. ZoomClear compares every redrawn picture with the photo and takes back what does not belong, and it does not offer Maximum detail and Flawless for very small spots.
 
 ## Models for your graphics card
 
@@ -37,7 +38,7 @@ ZoomClear looks at the memory of the graphics card and downloads what suits it.
 | 4 GB | SeedVR2 3B | – | about 5 GB |
 | No card | – | – | under 1 GB, slow |
 
-NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. Everything is stored in the `tools` folder next to the app.
+NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. Everything is stored in the `tools` folder next to the app. The bar at the bottom shows how much graphics memory and RAM is free.
 
 ## On the phone
 

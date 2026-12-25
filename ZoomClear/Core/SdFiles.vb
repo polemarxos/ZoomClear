@@ -39,12 +39,12 @@ Public Class ModelPlan
     End Function
 
     Public Function Allows(quality As String) As Boolean
-        Return quality = "fast" OrElse (quality = "clean" AndAlso Seed <> "") OrElse (quality = "max" AndAlso Draw <> "")
+        Return quality = "fast" OrElse (quality = "clean" AndAlso Seed <> "") OrElse (quality = "max" AndAlso Draw <> "") OrElse (quality = "perfect" AndAlso Draw <> "" AndAlso Seed <> "")
     End Function
 
     ''' <summary>Everything the app can use on this PC.</summary>
     Public Shared Function Everything(gpu As GpuInfo) As String()
         Dim p = ForCard(gpu)
-        Return {"fast", "clean", "max"}.Where(Function(q) p.Allows(q)).SelectMany(Function(q) Cleaner.Needs(New CleanOptions With {.Quality = q, .Faces = True}, gpu)).Distinct().ToArray()
+        Return CleanOptions.Qualities.Where(Function(q) p.Allows(q)).SelectMany(Function(q) Cleaner.Needs(New CleanOptions With {.Quality = q, .Faces = True}, gpu)).Distinct().ToArray()
     End Function
 End Class

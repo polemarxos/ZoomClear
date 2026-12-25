@@ -40,7 +40,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <section id="work" hidden><div id="stage"><canvas id="cv"></canvas><div id="hint"><span></span></div>
 <div id="busy" hidden><div id="btext"></div><div class="bar"><i></i></div><button id="stop"></button></div></div>
 <div id="panel"><div class="seg" id="scale"><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button></div>
-<div class="seg" id="quality"><button data-v="fast"></button><button data-v="clean"></button><button data-v="max"></button></div>
+<div class="seg" id="quality"><button data-v="fast"></button><button data-v="clean"></button><button data-v="max"></button><button data-v="perfect"></button></div>
 <div class="two"><div class="seg" id="strong"><button data-v="0"></button><button data-v="1"></button></div><div class="seg" id="faces"><button data-v="1"></button></div></div>
 <p id="msg" hidden></p><button id="go" class="main wide"></button></div>
 <div id="after" hidden><p id="note" hidden style="margin:0;color:#ffc9a3;font-size:14px"></p><div class="two"><button id="back"></button><button id="save" class="main"></button></div></div></section>
@@ -57,7 +57,7 @@ const cv=$('cv'),g=cv.getContext('2d');let vw=0,vh=0,dpr=1,view={k:1,x:0,y:0};
 function texts(){document.documentElement.lang=greek?'el':'en';
 $('intro').textContent=T('Διάλεξε φωτογραφία, σύρε πλαίσιο στο σημείο που θέλεις και το AI το καθαρίζει.','Choose a photo, drag a frame around a spot and the AI cleans it.');
 $('tPick').textContent=T('Διάλεξε φωτογραφία','Choose a photo');$('tCam').textContent=T('Τράβηξε τώρα','Take a photo');$('new').textContent=T('Άλλη','New');
-const q=$('quality').children;q[0].textContent=T('Γρήγορη','Fast');q[1].textContent=T('Καθαρή','Clean');q[2].textContent=T('Μέγιστη','Maximum');
+const q=$('quality').children;q[0].textContent=T('Γρήγορη','Fast');q[1].textContent=T('Καθαρή','Clean');q[2].textContent=T('Μέγιστη','Maximum');q[3].textContent=T('Άψογη','Flawless');
 const s=$('strong').children;s[0].textContent=T('Ήπιο','Gentle');s[1].textContent=T('Δυνατό','Strong');$('faces').children[0].textContent=T('Πρόσωπα','Faces');
 $('go').textContent=T('Καθάρισε το σημείο','Clean this spot');$('back').textContent=T('Άλλο σημείο','Another spot');$('save').textContent=T('Αποθήκευση','Save');$('stop').textContent=T('Διακοπή','Stop');
 $('tLogin').textContent=T('Κωδικός από τον υπολογιστή','Key shown on the PC');$('enter').textContent=T('Σύνδεση','Connect');marks();hint()}
@@ -78,7 +78,7 @@ function show(s){$('start').hidden=s!=='start';$('work').hidden=s!=='work';$('ne
 function busy(t,f=0){$('busy').hidden=!t;if(t){$('btext').textContent=t;$('busy').querySelector('i').style.width=Math.round(f*100)+'%'}}
 function mode(){const r=!!after;$('panel').hidden=r;$('after').hidden=!r;size();if(r)fit(after.naturalWidth,after.naturalHeight);else if(photo)fit(photo.w,photo.h);check();hint();draw()}
 function hint(){const h=$('hint');h.hidden=!!(after?false:!photo||spot);h.firstChild.textContent=after?T('Σύρε τη γραμμή: πριν / μετά','Drag the line: before / after'):T('Σύρε ένα πλαίσιο. Με δύο δάχτυλα μεγεθύνεις.','Drag a frame. Zoom with two fingers.')}
-function check(){let m='';if(spot&&opt.quality==='max'&&Math.min(spot.w,spot.h)<smallest)m=T('Πολύ μικρό σημείο για «Μέγιστη»: θα γίνει μόνο καθάρισμα.','Too small for "Maximum": it will only be cleaned.');$('msg').hidden=!m;$('msg').textContent=m;$('go').disabled=!spot||spot.w<8||spot.h<8}
+function check(){let m='';if(spot&&(opt.quality==='max'||opt.quality==='perfect')&&Math.min(spot.w,spot.h)<smallest)m=T('Πολύ μικρό σημείο για αυτή την ποιότητα: θα γίνει μόνο καθάρισμα.','Too small for this quality: it will only be cleaned.');$('msg').hidden=!m;$('msg').textContent=m;$('go').disabled=!spot||spot.w<8||spot.h<8}
 function size(){const r=$('stage').getBoundingClientRect();dpr=devicePixelRatio||1;if(vw===r.width&&vh===r.height)return;vw=r.width;vh=r.height;cv.width=vw*dpr;cv.height=vh*dpr;const o=after||photo;if(o)fit(after?after.naturalWidth:photo.w,after?after.naturalHeight:photo.h);draw()}
 addEventListener('resize',size);
 function fit(w,h){const k=Math.min(vw/w,vh/h)*.96;view={k,x:(vw-w*k)/2,y:(vh-h*k)/2,min:k*.8,w,h}}

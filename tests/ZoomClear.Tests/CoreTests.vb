@@ -209,7 +209,7 @@ Public Class MixingTests
     Public Sub Invented_letters_are_taken_back()
         ' a real case: the model wrote letters on the fur of the cat
         Dim a = ImageFiles.Load(Make.Photo("mid.png")), b = ImageFiles.Load(Make.Photo("invented.png"))
-        Dim moved = Mixing.MoveBack(Mixing.MatchColors(a, b), Mixing.Locate(a, b), a), share = 0.0
+        Dim moved = Mixing.MatchColors(a, Mixing.MoveBack(b, Mixing.Locate(a, b), a)), share = 0.0
         Dim r = Mixing.Guard(a, moved, share)
         If Environment.GetEnvironmentVariable("SHOW") IsNot Nothing Then ImageFiles.Save(moved, "/tmp/moved.png") : ImageFiles.Save(r, "/tmp/guard.png")
         Assert.InRange(share, 0.01, 0.6)
@@ -226,7 +226,7 @@ Public Class MixingTests
         Dim a = ImageFiles.Load(Make.Photo("eyes-384.png")), b = ImageFiles.Load(Make.Photo("redrawn.png")), share = 0.0
         Dim place = Mixing.Locate(a, b)
         Assert.True(Cleaner.SameThing(place.Likeness, Mixing.ColorDistance(a, b)), $"{place.Likeness}")
-        Dim moved = Mixing.MoveBack(Mixing.MatchColors(a, b), place, a), r = Mixing.Guard(a, moved, share)
+        Dim moved = Mixing.MatchColors(a, Mixing.MoveBack(b, place, a)), r = Mixing.Guard(a, moved, share)
         If Environment.GetEnvironmentVariable("SHOW") IsNot Nothing Then ImageFiles.Save(moved, "/tmp/moved2.png") : ImageFiles.Save(r, "/tmp/guard2.png")
         Assert.True(share < 0.04, $"share {share:0.000} likeness {place.Likeness:0.000} {place.Dx * 384:0.0} {place.Dy * 384:0.0} {place.Zoom:0.000}")
     End Sub
@@ -240,6 +240,61 @@ Public Class MixingTests
         Dim a = Make.Gradient(200, 150), b = a.Clone()
         For i = 0 To b.D.Length - 1 Step 3 : b.D(i) = CByte(Math.Min(255, b.D(i) + 20)) : Next
         Assert.InRange(Mixing.ColorDistance(a, Mixing.MatchColors(a, b)), 0, 1.5)
+    End Sub
+
+    <Fact>
+    Public Sub Something_that_moved_leaves_no_coloured_fog()
+        ' a dark branch in a bright sky that lies a little further to the right in the redrawn picture
+        Dim make_ = Function(from As Integer) As Pic
+                        Dim p As New Pic(600, 480)
+                        Array.Fill(p.D, CByte(210))
+                        For y = 0 To 479 : For x = from To from + 59 : For c = 0 To 2 : p.D((y * 600 + x) * 3 + c) = 40 : Next : Next : Next
+                        Return p
+                    End Function
+        Dim r = Mixing.MatchColors(make_(270), make_(284))
+        For Each x In {200, 262, 350, 420} : Assert.InRange(CInt(r.D((240 * 600 + x) * 3)), 200, 220) : Next
+    End Sub
+
+    <Fact>
+    Public Sub Flawless_uses_every_model_and_looks_closer()
+        Dim card As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
+        Dim n = Cleaner.Needs(New CleanOptions With {.Quality = "perfect"}, card)
+        For Each id In {"nomos", "noct", "lightning", "seed7b", "seedvae"} : Assert.Contains(id, n) : Next
+        Assert.False(ModelPlan.ForVram(4).Allows("perfect"))
+        Assert.Equal(("max", "clean", "fast"), (Cleaner.Below("perfect"), Cleaner.Below("max"), Cleaner.Below("clean")))
+        Assert.Equal(0.5, Cleaner.Surroundings("perfect", New Spot(0, 0, 60, 60)))
+        Assert.InRange(Cleaner.Surroundings("perfect", New Spot(0, 0, 438, 355)), 0.1, 0.2)
+        Assert.Equal(0.5, Cleaner.Surroundings("max", New Spot(0, 0, 438, 355)))
+    End Sub
+
+    ''' <summary>The whole "flawless" job with the real models; only started by flawless.yml (about an hour on a processor).</summary>
+    <Fact>
+    Public Sub Flawless_for_real()
+        Dim place = Environment.GetEnvironmentVariable("FLAWLESS_OUT")
+        If String.IsNullOrEmpty(place) Then Return
+        ModelPlan.Forced = New ModelPlan With {.Seed = "seed7b", .Draw = "noct"}
+        Cleaner.TestPixels = 384 * 384
+        Try
+            Dim o As New CleanOptions With {.Quality = "perfect", .Scale = 4, .Faces = False}
+            Downloader.EnsureAsync(Cleaner.Needs(o, Nothing), Nothing, Threading.CancellationToken.None).GetAwaiter().GetResult()
+            Dim r = New Cleaner(Nothing).Run(ImageFiles.Load(Make.Photo("cat.jpg")), New Spot(180, 70, 130, 110), o, Nothing, Threading.CancellationToken.None)
+            ImageFiles.Save(r.Before, Path.Combine(place, "before.png")) : ImageFiles.Save(r.Picture, Path.Combine(place, "after.png"))
+            File.WriteAllText(Path.Combine(place, "note.txt"), r.Note & " " & r.Seconds)
+            Assert.Equal((520, 440), (r.Picture.W, r.Picture.H))
+            Assert.Equal("", r.Note)
+        Finally
+            ModelPlan.Forced = Nothing
+            Cleaner.TestPixels = 0
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Free_memory_is_written_shortly()
+        Lang.Greek = False
+        Assert.Equal("Free VRAM 14.2 / 16 GB  ·  RAM 40.0 / 64 GB", MemoryInfo.Summary(CLng(14.2 * 1073741824), CLng(15.6 * 1073741824), 40L << 30, 64L << 30).Replace(",", "."))
+        Assert.Equal("Free RAM 40.0 / 64 GB", MemoryInfo.Summary(-1, 0, 40L << 30, 64L << 30).Replace(",", "."))
+        Assert.Equal("", MemoryInfo.Summary(-1, 0, 0, 0))
+        Assert.Equal("luid_0x00000000_0x0000D3F2", MemoryInfo.LuidName(0, &HD3F2UI))
     End Sub
 
     <Fact>

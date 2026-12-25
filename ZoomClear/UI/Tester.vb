@@ -123,6 +123,11 @@ Public Module Tester
             f.TestSpot(New Spot(150, 60, 160, 110))
             f.TestOptions("max", 4)
             Shot(f, tag & "-2-spot")
+            f.TestOptions("perfect", 4)
+            Wait(2500)
+            Say(f.TestMemory.Contains("RAM"), "bottom bar: " & f.TestMemory)
+            Shot(f, tag & "-2-flawless")
+            f.TestOptions("max", 4)
             f.TestSpot(New Spot(170, 90, 40, 40))
             Shot(f, tag & "-3-small-spot")
             If full Then
@@ -160,6 +165,8 @@ Public Module Tester
             f.Size = f.MinimumSize
             f.TestOptions("max", 4)
             Shot(f, tag & "-6-smallest-window")
+            f.TestOptions("perfect", 4)
+            Shot(f, tag & "-6-smallest-flawless")
             Dim gpu_ As New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30}
             ModelPlan.Forced = Nothing
             If full Then

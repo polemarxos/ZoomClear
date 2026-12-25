@@ -17,7 +17,9 @@ Public Class MainForm
     Private ReadOnly _faces As Switch, _faceAmount As Slider, _detail As Slider
     Private ReadOnly _go As Btn, _save As Btn, _copy As Btn, _put As Btn, _fit As Btn
     Private ReadOnly _labels As New List(Of (Label As Label, Above As Control))
-    Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label
+    Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label
+    Private ReadOnly _clock As New System.Windows.Forms.Timer With {.Interval = 1500}
+    Private _reading As Boolean
     Private ReadOnly _job As New JobCard With {.Visible = False}
     Private ReadOnly _phone As PhoneServer
     Private _photo As Pic, _file As String = ""
@@ -62,7 +64,8 @@ Public Class MainForm
         _quality = New Cards(
             New Cards.Item With {.Key = "fast", .Name = Lang.T("Γρήγορη", "Fast"), .About = Lang.T("Καθαρίζει θόρυβο, θόλωμα και JPEG", "Removes noise, blur and JPEG marks")},
             New Cards.Item With {.Key = "clean", .Name = Lang.T("Καθαρή", "Clean"), .About = If(plan.Allows("clean"), Lang.T("Για δύσκολα, πολύ θολά σημεία", "For hard, very blurry spots"), weak), .Locked = Not plan.Allows("clean")},
-            New Cards.Item With {.Key = "max", .Name = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), .About = If(plan.Allows("max"), Lang.T("Το AI συμπληρώνει υφή και λεπτομέρεια", "The AI adds texture and detail"), weak), .Locked = Not plan.Allows("max")})
+            New Cards.Item With {.Key = "max", .Name = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail"), .About = If(plan.Allows("max"), Lang.T("Το AI συμπληρώνει υφή και λεπτομέρεια", "The AI adds texture and detail"), weak), .Locked = Not plan.Allows("max")},
+            New Cards.Item With {.Key = "perfect", .Name = Lang.T("Άψογη", "Flawless"), .About = If(plan.Allows("perfect"), Lang.T("Όλα μαζί, για την πιο καθαρή εικόνα. Πιο αργή", "Everything together, the cleanest picture. Slower"), weak), .Locked = Not plan.Allows("perfect")})
         If Not plan.Allows(o.Quality) Then o.Quality = "fast"
         _quality.Value = o.Quality
         _strong = New Segments(("0", Lang.T("Ήπιο", "Gentle")), ("1", Lang.T("Δυνατό", "Strong"))) With {.Value = If(o.Strong, "1", "0")}
@@ -84,7 +87,8 @@ Public Class MainForm
         _status.UseMnemonic = False : _status.ForeColor = Theme.Dim_ : _status.Font = Theme.F(9) : _status.AutoEllipsis = True : _status.TextAlign = ContentAlignment.MiddleLeft
         _zoomText.UseMnemonic = False : _zoomText.ForeColor = Theme.Dim_ : _zoomText.Font = Theme.F(9) : _zoomText.TextAlign = ContentAlignment.MiddleRight
         _fit = New Btn("", "fit") With {.Height = Dip(32)}
-        _bar.Controls.AddRange({_which, _status, _zoomText, _fit})
+        _memory.UseMnemonic = False : _memory.ForeColor = Theme.Dim_ : _memory.Font = Theme.F(9) : _memory.TextAlign = ContentAlignment.MiddleRight
+        _bar.Controls.AddRange({_which, _status, _memory, _zoomText, _fit})
         Controls.AddRange({_top, _side, _bar, _empty, _view})
 
         AddHandler _open.Click, Sub() ChooseFile()
@@ -110,6 +114,8 @@ Public Class MainForm
         AddHandler _faceAmount.Released, Sub() Remember()
         AddHandler _detail.Released, Sub() Remember()
         AddHandler _phone.Used, AddressOf PhoneUsed
+        AddHandler _clock.Tick, Async Sub() Await ReadMemory()
+        _clock.Start()
 
         _view.ScaleShown = o.Scale
         If photo IsNot Nothing Then SetPhoto(photo, file)
@@ -177,17 +183,19 @@ Public Class MainForm
         _gear.Location = New Point(w - _gear.Width - Dip(12), Dip(10))
         _update.Location = New Point(_gear.Left - _update.Width - Dip(8), Dip(10))
         _side.Bounds = New Rectangle(w - sideW, topH + 1, sideW, h - topH - 1)
-        Dim viewH = h - topH - 1 - If(_photo Is Nothing, 0, barH)
+        Dim viewH = h - topH - 1 - barH
         _view.Bounds = New Rectangle(0, topH + 1, w - sideW - 1, viewH)
         _empty.Bounds = _view.Bounds
         _bar.Bounds = New Rectangle(0, topH + 1 + viewH, w - sideW - 1, barH)
-        _bar.Visible = _photo IsNot Nothing
+        For Each c In {DirectCast(_zoomText, Control), _fit, _status} : c.Visible = _photo IsNot Nothing : Next
         _which.Bounds = New Rectangle(Dip(12), Dip(6), Dip(240), Dip(38))
         _which.Visible = _result IsNot Nothing
         _fit.Location = New Point(_bar.Width - _fit.Width - Dip(12), Dip(9))
         _zoomText.Bounds = New Rectangle(_fit.Left - Dip(64), Dip(10), Dip(56), Dip(30))
+        Dim mw = If(_memory.Text = "", 0, TextRenderer.MeasureText(_memory.Text, _memory.Font, Size.Empty, TextFormatFlags.NoPrefix).Width + Dip(6))
+        _memory.Bounds = New Rectangle(If(_photo Is Nothing, _bar.Width - Dip(12), _zoomText.Left - Dip(4)) - mw, Dip(10), mw, Dip(30))
         Dim sx = If(_result IsNot Nothing, _which.Right + Dip(14), Dip(14))
-        _status.Bounds = New Rectangle(sx, Dip(10), Math.Max(10, _zoomText.Left - sx - Dip(6)), Dip(30))
+        _status.Bounds = New Rectangle(sx, Dip(10), Math.Max(10, _memory.Left - sx - Dip(6)), Dip(30))
 
         Dim m = Dip(16), cw = sideW - 2 * m, y = Dip(12)
         Dim place = Sub(c As Control, gap As Integer)
@@ -242,15 +250,37 @@ Public Class MainForm
         If Not busy AndAlso _photo IsNot Nothing AndAlso s.Usable Then
             If Limits.TooLarge(s) Then
                 t = Lang.T("Πολύ μεγάλο σημείο. Κάνε μικρότερο πλαίσιο.", "The spot is too large. Draw a smaller frame.")
-            ElseIf _quality.Value = "max" AndAlso Not Limits.MaxAllowed(s) Then
-                t = Lang.T("Πολύ μικρό σημείο για «Μέγιστη λεπτομέρεια»: το AI θα μάντευε τι δείχνει. Θα γίνει μόνο καθάρισμα.", "Too small for ""Maximum detail"": the AI would guess what it shows. It will only be cleaned.")
-            ElseIf _quality.Value = "max" Then
+            ElseIf _set.Options.Draws AndAlso Not Limits.MaxAllowed(s) Then
+                t = Lang.T("Πολύ μικρό σημείο για αυτή την ποιότητα: το AI θα μάντευε τι δείχνει. Θα γίνει μόνο καθάρισμα.", "Too small for this quality: the AI would guess what it shows. It will only be cleaned.")
+            ElseIf _set.Options.Draws Then
                 t = Lang.T("Το AI συμπληρώνει ό,τι λείπει. Πρόσωπα, γράμματα και αριθμοί μπορεί να βγουν λάθος.", "The AI fills in what is missing. Faces, letters and numbers can come out wrong.")
             End If
         End If
         _hint.Text = t
         LayoutView()
     End Sub
+
+    ''' <summary>Free memory of the card and of the PC, for the bar at the bottom.</summary>
+    Private Async Function ReadMemory() As Task
+        If _reading OrElse IsDisposed OrElse WindowState = FormWindowState.Minimized Then Return
+        _reading = True
+        Try
+            Dim card = Gpu.Choose(_set.Device)
+            Dim text = Await Task.Run(Function()
+                                          Dim r = MemoryInfo.Ram()
+                                          Return MemoryInfo.Summary(MemoryInfo.VramFree(card), If(card Is Nothing, 0, card.VramBytes), r.Free, r.Total)
+                                      End Function)
+            If IsDisposed OrElse _memory.Text = text Then Return
+            Dim longer = text.Length <> _memory.Text.Length
+            _memory.Text = text
+            If longer Then LayoutView()
+        Catch ex As Exception
+            _clock.Stop()
+            Log.Write("Could not read the free memory", ex)
+        Finally
+            _reading = False
+        End Try
+    End Function
 
     Private Sub Say(text As String)
         If Not IsDisposed Then _status.Text = text
@@ -547,6 +577,7 @@ Public Class MainForm
             Return
         End If
         _closing = True
+        _clock.Dispose()
         _stop?.Cancel()
         _set.Maximized = WindowState = FormWindowState.Maximized
         Dim r = If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds)
@@ -576,6 +607,11 @@ Public Class MainForm
     Friend ReadOnly Property TestResult As CleanResult
         Get
             Return _result
+        End Get
+    End Property
+    Friend ReadOnly Property TestMemory As String
+        Get
+            Return _memory.Text
         End Get
     End Property
     Friend Sub TestOptions(quality As String, scale As Integer)

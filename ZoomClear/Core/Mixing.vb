@@ -15,18 +15,42 @@ Public Module Mixing
         Return r
     End Function
 
-    ''' <summary>Gives b the large-scale colours of a: redrawn pictures often come out a little warmer or darker.</summary>
+    ''' <summary>
+    ''' Gives b the large-scale colours of a: redrawn pictures often come out a little warmer or darker. Only slow changes over the
+    ''' whole picture: where a single place differs much, something moved there, and following it would leave coloured fog around it.
+    ''' </summary>
     Public Function MatchColors(a As Pic, b As Pic) As Pic
+        Const Most As Single = 10, Reach As Integer = 3
         Dim sw = Math.Max(2, Math.Min(24, a.W \ 24)), sh = Math.Max(2, Math.Min(24, a.H \ 24))
         Dim la = a.Resize(sw, sh), lb = b.Resize(sw, sh)
+        Dim soft(sw * sh * 3 - 1) As Single
+        For c = 0 To 2
+            Dim ch = c, diff = Enumerable.Range(0, sw * sh).Select(Function(q) CSng(la.D(q * 3 + ch)) - lb.D(q * 3 + ch)).ToArray()
+            Dim middle = diff.OrderBy(Function(v) v).ElementAt(diff.Length \ 2)
+            For q = 0 To diff.Length - 1 : diff(q) = Math.Clamp(diff(q), middle - Most, middle + Most) : Next
+            For y = 0 To sh - 1
+                For x = 0 To sw - 1
+                    Dim s = 0.0F, n = 0.0F
+                    For j = Math.Max(0, y - Reach) To Math.Min(sh - 1, y + Reach)
+                        For i = Math.Max(0, x - Reach) To Math.Min(sw - 1, x + Reach)
+                            Dim k = 1.0F / (1 + (i - x) * (i - x) + (j - y) * (j - y))
+                            s += diff(j * sw + i) * k : n += k
+                        Next
+                    Next
+                    soft((y * sw + x) * 3 + c) = s / n
+                Next
+            Next
+        Next
         Dim r As New Pic(b.W, b.H)
         Parallel.For(0, b.H, Sub(y)
-                                 Dim a0 = 0.0F, a1 = 0.0F, a2 = 0.0F, b0 = 0.0F, b1 = 0.0F, b2 = 0.0F
+                                 Dim v = Math.Clamp((y + 0.5) * sh / b.H - 0.5, 0, sh - 1), y0 = Math.Min(sh - 2, CInt(Math.Floor(v))), tv = CSng(v - y0)
                                  For x = 0 To b.W - 1
-                                     Dim u = (x + 0.5) * sw / b.W - 0.5, v = (y + 0.5) * sh / b.H - 0.5
-                                     la.Sample(u, v, a0, a1, a2) : lb.Sample(u, v, b0, b1, b2)
-                                     Dim i = (y * b.W + x) * 3
-                                     r.D(i) = Pic.ToByte(b.D(i) + a0 - b0) : r.D(i + 1) = Pic.ToByte(b.D(i + 1) + a1 - b1) : r.D(i + 2) = Pic.ToByte(b.D(i + 2) + a2 - b2)
+                                     Dim u = Math.Clamp((x + 0.5) * sw / b.W - 0.5, 0, sw - 1), x0 = Math.Min(sw - 2, CInt(Math.Floor(u))), tu = CSng(u - x0)
+                                     Dim i = (y * b.W + x) * 3, q = (y0 * sw + x0) * 3
+                                     For c = 0 To 2
+                                         Dim d = (soft(q + c) * (1 - tu) + soft(q + 3 + c) * tu) * (1 - tv) + (soft(q + sw * 3 + c) * (1 - tu) + soft(q + sw * 3 + 3 + c) * tu) * tv
+                                         r.D(i + c) = Pic.ToByte(b.D(i + c) + d)
+                                     Next
                                  Next
                              End Sub)
         Return r

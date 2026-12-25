@@ -197,7 +197,7 @@ Public Class PhoneServer
         Dim post = HttpMethods.IsPost(c.Request.Method)
         Select Case p(0)
             Case "hello"
-                Await JsonAsync(c, New With {.app = "ZoomClear", .greek = Lang.Greek, .smallest = Limits.SmallestForMax, .qualities = {"fast", "clean", "max"}.Where(Function(q) _allows(q)).ToArray()})
+                Await JsonAsync(c, New With {.app = "ZoomClear", .greek = Lang.Greek, .smallest = Limits.SmallestForMax, .qualities = CleanOptions.Qualities.Where(Function(q) _allows(q)).ToArray()})
             Case "photo"
                 If post Then
                     RaiseEvent Used(Me, EventArgs.Empty)

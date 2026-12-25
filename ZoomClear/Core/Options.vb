@@ -1,8 +1,17 @@
 ''' <summary>What the user chooses for one spot.</summary>
 Public Class CleanOptions
+    Public Shared ReadOnly Qualities As String() = {"fast", "clean", "max", "perfect"}
+
+    ''' <summary>The AI draws detail that the photo does not have.</summary>
+    Public ReadOnly Property Draws As Boolean
+        Get
+            Return Quality = "max" OrElse Quality = "perfect"
+        End Get
+    End Property
+
     ''' <summary>2, 4 or 8 times larger.</summary>
     Public Property Scale As Integer = 4
-    ''' <summary>fast = Nomos, clean = SeedVR2 as well, max = redrawn with Noct Q V4.</summary>
+    ''' <summary>fast = Nomos, clean = SeedVR2 as well, max = redrawn with Noct Q V4, perfect = redrawn closer and cleaned again at the final size.</summary>
     Public Property Quality As String = "fast"
     Public Property Strong As Boolean = True
     Public Property Faces As Boolean = True
@@ -13,7 +22,7 @@ Public Class CleanOptions
 
     Public Sub Fix()
         If Not {2, 4, 8}.Contains(Scale) Then Scale = 4
-        If Not {"fast", "clean", "max"}.Contains(Quality) Then Quality = "fast"
+        If Not CleanOptions.Qualities.Contains(Quality) Then Quality = "fast"
         FaceAmount = If(Double.IsFinite(FaceAmount), Math.Clamp(FaceAmount, 0, 1), 0.8)
         DetailAmount = If(Double.IsFinite(DetailAmount), Math.Clamp(DetailAmount, 0, 1), 0.8)
     End Sub
