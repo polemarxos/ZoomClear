@@ -198,6 +198,7 @@ Public Class MainForm
                         c.Bounds = New Rectangle(m, y, cw, c.Height)
                         y += c.Height + Dip(gap)
                     End Sub
+        _quality.Compact = _side.Height < Dip(730)
         place(_scale, 14)
         place(_quality, 14)
         place(_strong, 12)

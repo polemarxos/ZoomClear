@@ -76,7 +76,22 @@ Public Class Cards
     Private ReadOnly _items As Item()
     Private _value As String = "", _over As Integer = -1
     Public Event Changed As EventHandler
-    Private ReadOnly _row As Integer = Dip(58)
+    Private _row As Integer = Dip(58)
+    Private _compact As Boolean
+
+    ''' <summary>In a low window the explanations are left out.</summary>
+    Public Property Compact As Boolean
+        Get
+            Return _compact
+        End Get
+        Set(v As Boolean)
+            If _compact = v Then Return
+            _compact = v
+            _row = Dip(If(v, 38, 58))
+            Height = _items.Length * (_row + Dip(6)) - Dip(6)
+            Invalidate()
+        End Set
+    End Property
 
     Public Sub New(ParamArray items As Item())
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
@@ -108,8 +123,8 @@ Public Class Cards
             If on_ Then Theme.Border(g, r, Dip(9), Theme.Accent)
             Dim ink = If(it.Locked OrElse Not Enabled, Theme.Mix(Theme.Dim_, Theme.Panel, 0.35), Theme.Ink)
             Theme.Text(g, it.Name, Theme.F(10, True), New Rectangle(r.X + Dip(14), r.Y + Dip(8), r.Width - Dip(44), Dip(22)), ink, LeftText)
-            Theme.Text(g, it.About, Theme.F(8.5F), New Rectangle(r.X + Dip(14), r.Y + Dip(31), r.Width - Dip(24), Dip(18)), If(it.Locked, ink, Theme.Dim_), LeftText)
-            If it.Locked Then Icons.Draw(g, "lock", New Rectangle(r.Right - Dip(30), r.Y + Dip(10), Dip(16), Dip(16)), ink)
+            If Not _compact Then Theme.Text(g, it.About, Theme.F(8.5F), New Rectangle(r.X + Dip(14), r.Y + Dip(31), r.Width - Dip(24), Dip(18)), If(it.Locked, ink, Theme.Dim_), LeftText)
+            If it.Locked Then Icons.Draw(g, "lock", New Rectangle(r.Right - Dip(30), r.Y + Dip(11), Dip(16), Dip(16)), ink)
         Next
     End Sub
 
