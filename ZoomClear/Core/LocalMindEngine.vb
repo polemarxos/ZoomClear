@@ -33,14 +33,39 @@ Public Class LocalMindEngine
         Return If(m.Success, Integer.Parse(m.Groups(1).Value), 0)
     End Function
 
-    ''' <summary>The engine to use, CUDA 13 first; Nothing when LocalMind has none that fits.</summary>
-    Public Shared Function Find() As LocalMindEngine
+    ''' <summary>CUDA 13 is for RTX 50 cards with driver 580 or newer (0: unknown); every other NVIDIA card gets CUDA 12.</summary>
+    Public Shared Function KindFor(card As String, driver As Double) As String
+        ' not the RTX 5000 of older generations
+        Dim rtx50 = Regex.IsMatch(If(card, ""), "RTX\s*50[5-9]0|RTX PRO \d+ Blackwell", RegexOptions.IgnoreCase)
+        Return If(rtx50 AndAlso (driver = 0 OrElse driver >= 580), "cuda13", "cuda12")
+    End Function
+
+    ''' <summary>Windows writes driver 581.57 as 32.0.15.8157.</summary>
+    Public Shared Function DriverOf(fileVersion As String) As Double
+        Dim d = Regex.Replace(If(fileVersion, ""), "\D", "")
+        Return If(d.Length < 7, 0, Integer.Parse(d.Substring(d.Length - 5)) / 100.0)
+    End Function
+
+    Private Shared Function Driver() As Double
+        Try
+            Dim f = Path.Combine(Environment.SystemDirectory, "nvcuda.dll")
+            If OperatingSystem.IsWindows() AndAlso File.Exists(f) Then
+                Dim v = FileVersionInfo.GetVersionInfo(f)
+                Return DriverOf($"{v.FileMajorPart}.{v.FileMinorPart}.{v.FileBuildPart}.{v.FilePrivatePart:0000}")
+            End If
+        Catch ex As IOException
+        End Try
+        Return 0
+    End Function
+
+    ''' <summary>LocalMind's engine for this card; Nothing when it has none that fits, and ZoomClear uses its own CUDA 12 build.</summary>
+    Public Shared Function Find(gpu As GpuInfo) As LocalMindEngine
         Dim failed = ""
         Try
             If File.Exists(BadFile) Then failed = File.ReadAllText(BadFile)
         Catch ex As IOException
         End Try
-        For Each kind In {"cuda13", "cuda12"}
+        For Each kind In {KindFor(gpu?.Name, Driver()), "cuda12"}.Distinct()
             For Each root In LocalMindModels.EngineRoots()
                 Try
                     Dim dir = Path.Combine(root, "sd", kind), note = Path.Combine(dir, "version.txt")

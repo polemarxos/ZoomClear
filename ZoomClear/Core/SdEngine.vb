@@ -27,7 +27,7 @@ Public Class SdEngine
 
     Public Sub New(gpu As GpuInfo)
         Package = PackageFor(gpu)
-        If Package = "sd-cuda" Then Shared_ = LocalMindEngine.Find()
+        If Package = "sd-cuda" Then Shared_ = LocalMindEngine.Find(gpu)
         VramGb = If(gpu Is Nothing, 0, gpu.VramGb)
     End Sub
 

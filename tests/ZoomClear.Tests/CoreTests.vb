@@ -133,19 +133,30 @@ Public Class ModelTests
             Directory.CreateDirectory(place) : Directory.CreateDirectory(Path.Combine(dir, "Models"))
             File.WriteAllText(exe, "") : File.WriteAllText(Path.Combine(place, "version.txt"), "engines-cuda13/sd-master-1200-abcdef1-r9-bin-win-cuda13-x64.zip")
             LocalMindModels.Folder = dir
-            Assert.Null(LocalMindEngine.Find())                                         ' too old
+            Assert.Null(LocalMindEngine.Find(card))                                         ' too old
             File.WriteAllText(Path.Combine(place, "version.txt"), "engines-cuda13/sd-master-1310-abcdef1-r12-bin-win-cuda13-x64.zip")
-            Assert.Null(LocalMindEngine.Find())                                         ' the CUDA files are missing
+            Assert.Null(LocalMindEngine.Find(card))                                         ' the CUDA files are missing
             File.WriteAllText(Path.Combine(place, "cudart64_13.dll"), "")
             For Each chosen In {dir, Path.Combine(dir, "Models")}
                 LocalMindModels.Folder = chosen
-                Assert.Equal(exe, LocalMindEngine.Find().Exe)
+                Assert.Equal(exe, LocalMindEngine.Find(card).Exe)
             Next
             Dim fast As New CleanOptions With {.Quality = "fast", .Faces = False}
             Assert.Equal({"nomos"}, Cleaner.Needs(fast, card))
             Assert.DoesNotContain("sd-cuda", Cleaner.Needs(fast, New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 16L << 30}))
-            LocalMindEngine.Find().MarkFailed()
-            Assert.Null(LocalMindEngine.Find())
+            ' other NVIDIA cards leave CUDA 13 alone and take CUDA 12
+            Dim older As New GpuInfo With {.Name = "NVIDIA GeForce RTX 4070", .VramBytes = 12L << 30}
+            Assert.Null(LocalMindEngine.Find(older))
+            Assert.Contains("sd-cuda", Cleaner.Needs(fast, older))
+            For Each c In {("NVIDIA GeForce RTX 5070 Ti", 581.57, "cuda13"), ("NVIDIA GeForce RTX 5060 Laptop GPU", 0.0, "cuda13"), ("NVIDIA GeForce RTX 5090", 572.16, "cuda12"),
+                           ("NVIDIA GeForce RTX 4090", 581.57, "cuda12"), ("NVIDIA GeForce GTX 1050 Ti", 581.57, "cuda12"), ("NVIDIA RTX 5000 Ada Generation", 581.57, "cuda12")}
+                Assert.Equal(c.Item3, LocalMindEngine.KindFor(c.Item1, c.Item2))
+            Next
+            Assert.Equal(581.57, LocalMindEngine.DriverOf("32.0.15.8157"))
+            Assert.Equal(580.05, LocalMindEngine.DriverOf("32.0.15.8005"))
+            Assert.Equal(0.0, LocalMindEngine.DriverOf(""))
+            LocalMindEngine.Find(card).MarkFailed()
+            Assert.Null(LocalMindEngine.Find(card))
             Assert.Contains("sd-cuda", Cleaner.Needs(fast, card))
         Finally
             LocalMindModels.Folder = ""
