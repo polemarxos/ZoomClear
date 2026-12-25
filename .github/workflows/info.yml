@@ -1,0 +1,9 @@
+name: Info
+on: { push: { branches: [ info ] } }
+permissions: { contents: read }
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: gh api "repos/leejet/stable-diffusion.cpp/releases?per_page=4" --jq '.[] | .tag_name as $t | .assets[] | [$t,.name,.size,.digest] | @tsv'
