@@ -4,6 +4,14 @@
 
 Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× and removes noise, blur and JPEG marks. Everything runs on your own PC; photos are never uploaded.
 
+![The same spot before and after, 4 times larger, Flawless](docs/screenshots/1-before-after.png)
+
+*The same 130 × 110 pixel spot before and after, 4×, quality Flawless.*
+
+| Choose the spot | Before and after | From the phone |
+| --- | --- | --- |
+| ![A frame around the eye of a cat](docs/screenshots/2-choose-the-spot.png) | ![Line between before and after](docs/screenshots/3-before-after-line.png) | ![QR code for the phone](docs/screenshots/4-phone.png) |
+
 ## Download
 
 Get **`ZoomClear-Setup-x.y.z.exe`** from the [latest release](https://github.com/polemarxos/ZoomClear/releases/latest), or `ZoomClear-win-x64.zip` to run it from any folder without installing. The app updates itself.
