@@ -141,7 +141,7 @@ Public Class MixingTests
     Public Sub Invented_letters_are_taken_back()
         ' a real case: the model wrote letters on the fur of the cat
         Dim a = ImageFiles.Load(Make.Photo("mid.png")), b = ImageFiles.Load(Make.Photo("invented.png"))
-        Dim moved = Mixing.MatchColors(a, Mixing.MoveBack(b, Mixing.Locate(a, b))), share = 0.0
+        Dim moved = Mixing.MoveBack(Mixing.MatchColors(a, b), Mixing.Locate(a, b), a), share = 0.0
         Dim r = Mixing.Guard(a, moved, share)
         If Environment.GetEnvironmentVariable("SHOW") IsNot Nothing Then ImageFiles.Save(moved, "/tmp/moved.png") : ImageFiles.Save(r, "/tmp/guard.png")
         Assert.InRange(share, 0.01, 0.6)
@@ -150,6 +150,17 @@ Public Class MixingTests
         Assert.True(Dark(after) < Dark(before) * 0.1, Dark(after).ToString())
         Mixing.Guard(a, a, share)
         Assert.Equal(0.0, share)
+    End Sub
+
+    <Fact>
+    Public Sub Real_detail_is_kept()
+        ' the same model with enough surroundings: only fur, nothing invented
+        Dim a = ImageFiles.Load(Make.Photo("eyes-384.png")), b = ImageFiles.Load(Make.Photo("redrawn.png")), share = 0.0
+        Dim place = Mixing.Locate(a, b)
+        Assert.True(Cleaner.SameThing(place.Likeness, Mixing.ColorDistance(a, b)), $"{place.Likeness}")
+        Dim moved = Mixing.MoveBack(Mixing.MatchColors(a, b), place, a), r = Mixing.Guard(a, moved, share)
+        If Environment.GetEnvironmentVariable("SHOW") IsNot Nothing Then ImageFiles.Save(moved, "/tmp/moved2.png") : ImageFiles.Save(r, "/tmp/guard2.png")
+        Assert.True(share < 0.04, $"share {share:0.000} likeness {place.Likeness:0.000} {place.Dx * 384:0.0} {place.Dy * 384:0.0} {place.Zoom:0.000}")
     End Sub
 
     Private Shared Function Dark(p As Pic) As Integer

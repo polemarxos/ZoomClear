@@ -208,9 +208,10 @@ Public Class SdEngine
     End Sub
 End Class
 
-''' <summary>What Noct Q V4 is asked to do. Always the same, in English, and not shown in the window.</summary>
+''' <summary>
+''' What Noct Q V4 is asked to do. Always the same, in English, and not shown in the window. Chosen by comparing several on the
+''' same pictures (prompt-test.yml): one that listed skin, faces and text made the model draw skin and letters on the fur of a cat.
+''' </summary>
 Public Module Prompt
-    Public Const Text As String = "Restore this photo crop into a sharp, high-resolution photograph. Remove noise, blur and JPEG compression artifacts, and recover fine, natural texture in skin, hair, fabric and surfaces. " &
-        "Keep everything else exactly the same: the same people, faces, expressions, poses, objects, text, colors, lighting, framing and composition. Do not add, remove or replace anything. " &
-        "If a detail is unclear, keep its original shape and leave it soft instead of guessing what it is. Keep it realistic, without plastic smoothing or oversharpening."
+    Public Const Text As String = "Turn this blurry, compressed photo into a sharp, detailed version of the same photo, with the same content, the same shapes, the same colors and the same framing."
 End Module

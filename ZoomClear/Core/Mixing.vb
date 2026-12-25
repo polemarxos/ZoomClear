@@ -47,7 +47,7 @@ Public Module Mixing
     ''' the picture, lies at (x·Zoom + Dx, y·Zoom + Dy) in b. Likeness is 1 for the same picture and about 0 for an unrelated one.
     ''' </summary>
     Public Function Locate(a As Pic, b As Pic) As Place
-        Dim k = 96.0 / Math.Max(a.W, a.H)
+        Dim k = 64.0 / Math.Max(a.W, a.H)
         Dim w = Math.Max(8, CInt(a.W * k)), h = Math.Max(8, CInt(a.H * k))
         Dim ga = Grey(a, w, h), gb = Grey(b, w, h)
         Dim best As New Place With {.Zoom = 1, .Likeness = Compare(ga, gb, w, h, 0, 0, 1)}
@@ -86,15 +86,23 @@ Public Module Mixing
         Return (sab / n - sa / n * (sb / n)) / Math.Sqrt(Math.Max(va, 0.5) * Math.Max(vb, 0.5))
     End Function
 
-    ''' <summary>b moved back so that it lies exactly on a.</summary>
-    Public Function MoveBack(b As Pic, p As Place) As Pic
+    ''' <summary>b moved back so that it lies exactly on a. Where b has nothing to show, a is used.</summary>
+    Public Function MoveBack(b As Pic, p As Place, Optional a As Pic = Nothing) As Pic
         If Math.Abs(p.Dx) < 0.0005 AndAlso Math.Abs(p.Dy) < 0.0005 AndAlso Math.Abs(p.Zoom - 1) < 0.0005 Then Return b
         Dim r As New Pic(b.W, b.H), cx = (b.W - 1) / 2.0, cy = (b.H - 1) / 2.0
         Parallel.For(0, b.H, Sub(y)
                                  Dim v0 = 0.0F, v1 = 0.0F, v2 = 0.0F
                                  For x = 0 To b.W - 1
-                                     b.Sample((x - cx) * p.Zoom + cx + p.Dx * b.W, (y - cy) * p.Zoom + cy + p.Dy * b.W, v0, v1, v2)
+                                     Dim u = (x - cx) * p.Zoom + cx + p.Dx * b.W, v = (y - cy) * p.Zoom + cy + p.Dy * b.W
+                                     b.Sample(u, v, v0, v1, v2)
                                      Dim i = (y * b.W + x) * 3
+                                     If a IsNot Nothing Then
+                                         ' a soft change over the last pixels before the edge
+                                         Dim k = CSng(Math.Clamp(Math.Min(Math.Min(u, b.W - 1 - u), Math.Min(v, b.H - 1 - v)) / 12, 0, 1))
+                                         If (p.Dx * b.W < -1 AndAlso u < 12) OrElse (p.Dx * b.W > 1 AndAlso u > b.W - 13) OrElse (p.Dy * b.W < -1 AndAlso v < 12) OrElse (p.Dy * b.W > 1 AndAlso v > b.H - 13) OrElse k = 0 Then
+                                             v0 = a.D(i) + (v0 - a.D(i)) * k : v1 = a.D(i + 1) + (v1 - a.D(i + 1)) * k : v2 = a.D(i + 2) + (v2 - a.D(i + 2)) * k
+                                         End If
+                                     End If
                                      r.D(i) = Pic.ToByte(v0) : r.D(i + 1) = Pic.ToByte(v1) : r.D(i + 2) = Pic.ToByte(v2)
                                  Next
                              End Sub)
@@ -111,11 +119,12 @@ Public Module Mixing
     ''' <summary>
     ''' Looks for places where the redrawn picture shows something that was not there (letters, objects, a missing part). Sharper
     ''' detail stays within the light and dark that the photo has right there; something new is darker, lighter or of another
-    ''' colour. Those places are taken from a again. share says how much of the picture that was, 0 to 1.
+    ''' colour (measured on real cases: letters up to 66 steps outside that range, sharp fur seldom more than 15). Those places
+    ''' are taken from a again. share says how much of the picture that was, 0 to 1.
     ''' </summary>
     Public Function Guard(a As Pic, drawn As Pic, ByRef share As Double) As Pic
-        Const Near As Integer = 3, Edge As Integer = 4
-        Dim k = 96.0 / Math.Max(a.W, a.H)
+        Const Near As Integer = 2, Edge As Integer = 4
+        Dim k = 64.0 / Math.Max(a.W, a.H)
         Dim w = Math.Max(8, CInt(a.W * k)), h = Math.Max(8, CInt(a.H * k))
         Dim la = a.Resize(w, h), lb = drawn.Resize(w, h)
         Dim odd(w * h - 1) As Single, total = 0.0
@@ -134,7 +143,7 @@ Public Module Mixing
                     Dim v = CInt(lb.D((y * w + x) * 3 + c))
                     most = Math.Max(most, Math.Max(lo - v, v - hi))
                 Next
-                odd(y * w + x) = Math.Clamp((most - 16) / 10.0F, 0.0F, 1.0F)
+                odd(y * w + x) = Math.Clamp((most - 27) / 10.0F, 0.0F, 1.0F)
                 total += odd(y * w + x)
             Next
         Next

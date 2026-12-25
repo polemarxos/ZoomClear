@@ -68,8 +68,9 @@ Public Class Cleaner
 
         Dim folder = Paths.NewTemp()
         Try
-            ' everything works on the spot with its surroundings; they are cut off at the end
-            Dim around = spot.Around(If(o.Quality = "max", 0.25, 0.1), 16, photo.W, photo.H)
+            ' everything works on the spot with its surroundings; they are cut off at the end. The redrawing model needs many of them:
+            ' a close-up of fur alone looks like skin to it, with the eyes in view it knows that it is a cat
+            Dim around = If(o.Quality = "max", spot.Around(0.5, 64, photo.W, photo.H), spot.Around(0.1, 16, photo.W, photo.H))
             Dim source = photo.Crop(around.X, around.Y, around.W, around.H)
             Dim tw = around.W * scale, th = around.H * scale
             Dim plain = source.Resize(tw, th)
@@ -108,7 +109,8 @@ Public Class Cleaner
                 Dim t4 = Lang.T("Μέγιστη λεπτομέρεια", "Maximum detail")
                 say(t4, extra, 0.02)
                 Dim changed = 0.0
-                Dim drawn = Redraw(done, folder, changed, Sub(f) say(t4, extra, 0.1 + 0.85 * f), ct)
+                ' half of the untouched picture goes along: the first step wipes away faint texture that tells the model what it sees
+                Dim drawn = Redraw(done, Mixing.Blend(plain, done, 0.5), folder, changed, Sub(f) say(t4, extra, 0.1 + 0.85 * f), ct)
                 If drawn Is Nothing Then
                     notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το αποτέλεσμα χωρίς «Μέγιστη λεπτομέρεια».", "The AI changed what the photo shows, so the result without ""Maximum detail"" was kept."))
                 Else
@@ -208,17 +210,17 @@ Public Class Cleaner
     End Function
 
     ''' <summary>Nothing when the redrawn picture no longer shows the same thing.</summary>
-    Private Function Redraw(p As Pic, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
+    Private Function Redraw(p As Pic, look As Pic, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim size = DrawSize(p.W, p.H, _engine.VramGb)
         Dim i = Path.Combine(folder, "draw-in.png"), o = Path.Combine(folder, "draw-out.png")
         Dim input = Fit(p, size.W, size.H)
-        ImageFiles.Save(input, i)
+        ImageFiles.Save(Fit(look, size.W, size.H), i)
         _engine.Redraw(i, o, size.W, size.H, 42, progress, ct)
         Dim drawn = Fit(ImageFiles.Load(o), size.W, size.H)
         Dim place = Mixing.Locate(input, drawn), far = Mixing.ColorDistance(input, drawn)
         Log.Write($"Redrawn picture: likeness {place.Likeness:0.000}, colours {far:0.0}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")
         If Not SameThing(place.Likeness, far) Then Return Nothing
-        Dim checked = Mixing.Guard(input, Mixing.MatchColors(input, Mixing.MoveBack(drawn, place)), changed)
+        Dim checked = Mixing.Guard(input, Mixing.MoveBack(Mixing.MatchColors(input, drawn), place, input), changed)
         Log.Write($"Changed places taken back: {changed * 100:0.0} %")
         If changed > 0.3 Then Return Nothing
         Return Fit(checked, p.W, p.H)
