@@ -211,9 +211,9 @@ Public Class SettingsDialog
         _port.Bounds = New Rectangle(Dip(200), Dip(244), Dip(90), Dip(28))
         Body.Controls.Add(_port)
 
-        AddLabel(Lang.T("Μοντέλα AI", "AI models"), 24, 299, 170, 24, False, 9.5F, True)
+        AddLabel(Lang.T("Μοντέλα AI", "AI models"), 24, 299, 110, 24, False, 9.5F, True)
         Dim used = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
-        AddLabel(Fmt.Bytes(used), 200, 300, 100, 22, True, 9)
+        AddLabel(Fmt.Bytes(used), 140, 300, 90, 22, True, 9)
         Dim models As New Btn(Lang.T("Λήψη", "Download"), "export") With {.Top = Dip(292)}
         Dim open_ As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(292)}
         Dim log_ As New Btn("", "info") With {.Top = Dip(292)}

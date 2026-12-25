@@ -20,6 +20,9 @@ Public Module Tester
     Public Function Run(outDir As String, photos As String, opts As String()) As Integer
         _out = Path.GetFullPath(outDir)
         Directory.CreateDirectory(_out)
+        ' DoEvents would take the window's context away after every call, and awaited work would go on in another thread
+        WindowsFormsSynchronizationContext.AutoInstall = False
+        SynchronizationContext.SetSynchronizationContext(New WindowsFormsSynchronizationContext)
         ' a PC without a card tries the models of small cards
         ModelPlan.Forced = New ModelPlan With {.Seed = "seed3b", .Draw = "noct"}
         Try

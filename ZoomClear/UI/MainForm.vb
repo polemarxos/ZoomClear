@@ -41,7 +41,7 @@ Public Class MainForm
         KeyPreview = True
         AllowDrop = True
         DoubleBuffered = True
-        MinimumSize = New Size(Dip(940), Dip(700))
+        MinimumSize = New Size(Dip(940), Dip(750))
         StartPosition = FormStartPosition.CenterScreen
         Dim area = Screen.PrimaryScreen.WorkingArea
         Size = New Size(Math.Min(area.Width, If(settings.WindowW > 0, settings.WindowW, Dip(1280))), Math.Min(area.Height, If(settings.WindowH > 0, settings.WindowH, Dip(820))))

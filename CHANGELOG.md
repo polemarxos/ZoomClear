@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.0.0
+
+- Open a photo, drag a frame around a spot and get it 2, 4 or 8 times larger and clean.
+- Three qualities: Fast (4xNomos8kSC), Clean (SeedVR2) and Maximum detail (Noct Q V4 with 4-step Lightning).
+- ZoomClear chooses and downloads the models that suit the memory of the graphics card. Models that LocalMind already has are used from there.
+- Faces are found and repaired by themselves (CodeFormer), with a strength you choose.
+- Before/after line, save as PNG, JPG, WebP or TIFF, copy, or put the clean spot back into the whole photo.
+- Use it from the phone: scan a QR code, choose or take a photo, drag the frame with a finger.
+- Opens nearly every picture file: JPG, PNG, WebP, HEIC, AVIF, JXL, TIFF, PSD, GIF, SVG, camera RAW and more.
+- When the AI draws something that was not in the photo, ZoomClear notices it and keeps the cleaned photo there.
+- Greek and English, dark and light. Everything runs on your PC.
