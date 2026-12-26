@@ -37,7 +37,7 @@ Two AI models work one after the other:
 
 | Step | Model |
 | --- | --- |
-| 1. Zooms in and draws the detail | [Qwen-Image 2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) with 4-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning), or [Qwen-Image Edit 2511](https://huggingface.co/cardamonnl/Qwen-Image-Edit-2511-int8-convrot) with 8-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning) |
+| 1. Zooms in and draws the detail | [Qwen-Image Edit 2511](https://huggingface.co/cardamonnl/Qwen-Image-Edit-2511-int8-convrot) with 8-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning), or [Qwen-Image 2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) with 4-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning) |
 | 2. Enlarges it to the final size | [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) |
 
 Gentle keeps a third of the photo as it is in the picture, strong uses all of the new detail.
@@ -48,13 +48,14 @@ Gentle keeps a third of the photo as it is in the picture, strong uses all of th
 
 ZoomClear looks at the memory of the graphics card and downloads what suits it.
 
-| Memory | Qwen-Image 2.1 | SeedVR2 | Download in all |
+| Memory | Draws the detail | SeedVR2 | Download in all |
 | --- | --- | --- | --- |
-| 12 GB and more | yes | 7B Sharp | about 22 GB |
-| 8 GB | yes | 3B | about 17 GB |
-| Less, or no card | yes, very slow | 3B | about 17 GB |
+| 16 GB and more | Qwen-Image Edit 2511 | 7B Sharp | about 35 GB |
+| 12 GB | Qwen-Image 2.1 | 7B Sharp | about 22 GB |
+| 8 GB | Qwen-Image 2.1 | 3B | about 17 GB |
+| Less, or no card | Qwen-Image 2.1, very slow | 3B | about 17 GB |
 
-Qwen-Image Edit 2511 is the second choice: larger and slower, about 34 GB with SeedVR2 7B, for PCs with about 30 GB of RAM or more.
+You can also choose the model yourself. Qwen-Image Edit 2511 works best with about 30 GB of RAM or more, because the part that the card can't hold waits there.
 
 NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. The same goes for the SeedVR2 files and the engine of [PastTint](https://github.com/polemarxos/PastTint). Everything is stored in the `tools` folder next to the app. The bar at the bottom shows how much graphics memory and RAM is free.
 

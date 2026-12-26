@@ -71,8 +71,9 @@ Public Class ModelTests
         For Each gb In {0, 6, 8, 16}
             For Each name In {"NVIDIA GeForce RTX", "AMD Radeon"}
                 Dim card = If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}), seed = If(gb = 16, "seed7b", "seed3b")
+                Assert.Equal(Cleaner.Needs(card, If(gb = 16, "2511", "2.1")), Cleaner.Needs(card))
                 For Each id In Cleaner.Needs(card, "2511") : Assert.NotNull(Asset.ById(id)) : Next
-                Assert.Equal({"qwen", "lightning", "qwenvae", "qwenllm", "qwenvision", seed, "seedvae"}, Cleaner.Needs(card).Where(Function(x) Not x.StartsWith("sd-")))
+                Assert.Equal({"qwen", "lightning", "qwenvae", "qwenllm", "qwenvision", seed, "seedvae"}, Cleaner.Needs(card, "2.1").Where(Function(x) Not x.StartsWith("sd-")))
                 Assert.Equal({"edit", "editlightning", "editvae", "editllm", "editvision", seed, "seedvae"}, Cleaner.Needs(card, "2511").Where(Function(x) Not x.StartsWith("sd-")))
             Next
         Next
@@ -81,21 +82,22 @@ Public Class ModelTests
         For Each a In Asset.All : Assert.Matches("^[0-9a-f]{64}$", a.Sha256) : Next
     End Sub
 
-    <Fact>
-    Public Sub Qwen_Image_2_1_is_the_standard_and_unknown_names_become_it()
-        Assert.Equal("2.1", New CleanOptions().Model)
-        For Each c In {("2511", "2511"), ("2.1", "2.1"), ("other", "2.1"), ("", "2.1")}
-            Dim o As New CleanOptions With {.Model = c.Item1}
-            o.Fix()
-            Assert.Equal(c.Item2, o.Model)
-        Next
+    <Theory>
+    <InlineData(24, "2511")> <InlineData(15.6, "2511")> <InlineData(12, "2.1")> <InlineData(8, "2.1")> <InlineData(0, "2.1")>
+    Public Sub The_model_follows_the_memory_of_the_card(gb As Double, id As String)
+        Assert.Equal("auto", New CleanOptions().Draw)
+        Assert.Equal(id, DrawModel.Choose("auto", gb).Id)
+        For Each m In DrawModel.All : Assert.Same(m, DrawModel.Choose(m.Id, gb)) : Next
+        Dim o As New CleanOptions With {.Draw = "other"}
+        o.Fix()
+        Assert.Equal("auto", o.Draw)
     End Sub
 
     <Theory>
     <InlineData("2.1", "4", "qwen_image_2.1_int8_convrot.safetensors", False)> <InlineData("2511", "8", "qwen_image_edit_2511_int8_convrot.safetensors", True)>
     Public Sub Each_model_runs_with_its_own_steps(id As String, steps As String, file As String, shift As Boolean)
         Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
-        Dim a = e.DrawArgs(DrawModel.ById(id), "in.png", "out.png", 1024, 1024, 42, 32)
+        Dim a = e.DrawArgs(DrawModel.Choose(id, 16), "in.png", "out.png", 1024, 1024, 42, 32)
         Assert.Equal(steps, a(Array.IndexOf(a, "--steps") + 1))
         Assert.Equal("1", a(Array.IndexOf(a, "--cfg-scale") + 1))
         Assert.Equal(file, Path.GetFileName(a(Array.IndexOf(a, "--diffusion-model") + 1)))
@@ -187,7 +189,7 @@ Public Class ModelTests
             File.WriteAllText(Path.Combine(engine, "sd-vulkan.ok"), Asset.ById("sd-vulkan").Sha256)
             Assert.DoesNotContain("sd-vulkan", Cleaner.Needs(amd))
             Assert.Equal(engine, New SdEngine(amd).BorrowedFolder())
-            Assert.Equal({"lightning", "seedvae"}, LocalMindModels.Reused(Cleaner.Needs(amd)).Select(Function(a) a.Id))
+            Assert.Equal({"lightning", "seedvae"}, LocalMindModels.Reused(Cleaner.Needs(amd, "2.1")).Select(Function(a) a.Id))
         Finally
             Directory.Delete(tint, True) : Directory.Delete(mind, True)
             LocalMindModels.Search()

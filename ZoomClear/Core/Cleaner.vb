@@ -28,15 +28,16 @@ Public Class Cleaner
     End Sub
 
     ''' <summary>The files a job needs: the model that draws with its parts, and SeedVR2.</summary>
-    Public Shared Function Needs(gpu As GpuInfo, Optional model As String = "") As String()
+    Public Shared Function Needs(gpu As GpuInfo, Optional draw As String = "auto") As String()
         Dim e As New SdEngine(gpu)
-        Return e.Assets().Concat(DrawModel.ById(model).Files).Concat({e.Plan.Seed, "seedvae"}).ToArray()
+        Return e.Assets().Concat(DrawModel.Choose(draw, gpu).Files).Concat({e.Plan.Seed, "seedvae"}).ToArray()
     End Function
 
     Public Function Run(photo As Pic, spot As Spot, options As CleanOptions, report As Action(Of StepReport), ct As CancellationToken) As CleanResult
         Dim clock = Stopwatch.StartNew()
         Dim o = options.Copy()
         o.Fix()
+        Dim model = DrawModel.Choose(o.Draw, _engine.VramGb)
         spot = spot.Inside(photo.W, photo.H)
         If Not spot.Usable Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μικρό. Κάνε μεγαλύτερο πλαίσιο.", "The spot is too small. Draw a larger frame."))
         If Limits.TooLarge(spot) Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μεγάλο. Κάνε μικρότερο πλαίσιο.", "The spot is too large. Draw a smaller frame."))
@@ -60,10 +61,10 @@ Public Class Cleaner
             Dim plain = source.Resize(tw, th), done = plain
 
             If redraw_ Then
-                Dim t1 = Lang.T($"Το {DrawModel.ById(o.Model).Title} ζωγραφίζει τη λεπτομέρεια", $"{DrawModel.ById(o.Model).Title} draws the detail")
+                Dim t1 = Lang.T($"Το {model.Title} ζωγραφίζει τη λεπτομέρεια", $"{model.Title} draws the detail")
                 say(t1, 0.02)
                 Dim changed = 0.0
-                Dim drawn = Redraw(source, DrawModel.ById(o.Model), folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
+                Dim drawn = Redraw(source, model, folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
                 If drawn Is Nothing Then
                     notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το σημείο χωρίς τη λεπτομέρεια του AI.", "The AI changed what the photo shows, so the spot was kept without its detail."))
                 Else
@@ -79,7 +80,7 @@ Public Class Cleaner
 
             Dim cx = (spot.X - around.X) * scale, cy = (spot.Y - around.Y) * scale, cw = spot.W * scale, ch = spot.H * scale
             say(Lang.T("Έτοιμο", "Done"), 1)
-            Log.Write($"Spot {spot.W} x {spot.H}, {scale}x{If(redraw_, ", " & DrawModel.ById(o.Model).Title, ", only enlarged")}: {clock.Elapsed.TotalSeconds:0.0} s")
+            Log.Write($"Spot {spot.W} x {spot.H}, {scale}x{If(redraw_, ", " & model.Title, ", only enlarged")}: {clock.Elapsed.TotalSeconds:0.0} s")
             Return New CleanResult With {.Picture = done.Crop(cx, cy, cw, ch), .Before = plain.Crop(cx, cy, cw, ch), .Spot = spot, .Scale = scale,
                 .Note = String.Join(" ", notes), .Seconds = clock.Elapsed.TotalSeconds}
         Finally

@@ -60,8 +60,9 @@ Public Class MainForm
         Dim o = settings.Options
         _scale = New Segments(("2", "2×"), ("4", "4×"), ("8", "8×")) With {.Value = o.Scale.ToString()}
         _strong = New Segments(("0", Lang.T("Ήπιο", "Gentle")), ("1", Lang.T("Δυνατό", "Strong"))) With {.Value = If(o.Strong, "1", "0")}
+        _model.Add("auto", Lang.T("Αυτόματα: ", "Automatic: ") & DrawModel.Choose("auto", Gpu.Choose(settings.Device)).Title)
         For Each m In DrawModel.All : _model.Add(m.Id, $"{m.Title} · {m.Steps} " & Lang.T("βήματα", "steps")) : Next
-        _model.Value = o.Model
+        _model.Value = o.Draw
         _model.Height = Dip(36)
         Head(Lang.T("Μοντέλο AI", "AI model"), _model)
         Head(Lang.T("Μεγέθυνση", "Enlarge"), _scale)
@@ -129,7 +130,7 @@ Public Class MainForm
             _set.ModelsAsked = True
             _set.Save()
             ModelsDialog.Open(Me, gpu_, _set)
-            _model.Value = _set.Options.Model
+            _model.Value = _set.Options.Draw
         End If
         If _set.PhoneAtStart AndAlso Not _phone.IsRunning Then
             Try
@@ -273,7 +274,7 @@ Public Class MainForm
         Dim o = _set.Options
         o.Scale = Integer.Parse(_scale.Value)
         o.Strong = _strong.Value = "1"
-        o.Model = _model.Value
+        o.Draw = _model.Value
         _view.ScaleShown = o.Scale
         _view.Invalidate()
         _set.Save()
@@ -392,7 +393,7 @@ Public Class MainForm
     Friend Async Function CleanAsync(ask As Boolean) As Task(Of Boolean)
         If _photo Is Nothing OrElse _stop IsNot Nothing OrElse Not _view.Spot.Usable Then Return False
         Dim o = _set.Options.Copy(), s = _view.Spot, gpu_ = Gpu.Choose(_set.Device)
-        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_, o.Model), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
+        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_, o.Draw), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
         _stop = New CancellationTokenSource
         _job.Title = Lang.T("Ξεκινάει…", "Starting…") : _job.Detail = $"{s.W} × {s.H} · {o.Scale}×" : _job.Fraction = 0
         Switch_(False)
@@ -528,7 +529,7 @@ Public Class MainForm
         Using d As New SettingsDialog(_set)
             Dim done = d.ShowDialog(Me)
             ' the window with the models can change this one
-            _model.Value = _set.Options.Model
+            _model.Value = _set.Options.Draw
             If done <> DialogResult.OK Then Return
             If d.Apply() Then
                 Rebuild = True

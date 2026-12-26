@@ -3,7 +3,7 @@
 ## 1.1.0
 
 - One way for every spot: a Qwen-Image model zooms in and draws the detail, then SeedVR2 enlarges it to the final size.
-- Choose the model that draws: Qwen-Image 2.1 (standard, 4 steps) or Qwen-Image Edit 2511 (8 steps, larger and slower). Both are the official models in INT8 and replace Noct Q V4.
+- The model that draws follows the memory of the graphics card: Qwen-Image Edit 2511 (8 steps) from 16 GB, Qwen-Image 2.1 (4 steps) below. You can also choose it yourself. Both are the official models in INT8 and replace Noct Q V4.
 - Files that PastTint already has (SeedVR2 and the AI engine) are used from there, as with LocalMind.
 - No more qualities to choose from: every spot gets the best one. The scale and gentle or strong stay.
 - 4xNomos8kSC, CodeFormer, YuNet and ONNX Runtime are gone. Their files are deleted from the tools folder at the first start.

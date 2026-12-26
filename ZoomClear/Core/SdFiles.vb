@@ -13,7 +13,7 @@ Public Module SdFiles
             .Url = Base & "sd-master-0a45f1e-bin-win-cpu-x64.zip", .Sha256 = "c607a9bff99c0c654561e666a26d95d266e559fca16b997b6eae28b244c137d8"}}
 End Module
 
-''' <summary>Which models suit the memory of the graphics card. The model that draws is chosen by the user.</summary>
+''' <summary>Which models suit the memory of the graphics card. For the model that draws see DrawModel.</summary>
 Public Class ModelPlan
     ''' <summary>The SeedVR2 that fits.</summary>
     Public Property Seed As String = "seed3b"

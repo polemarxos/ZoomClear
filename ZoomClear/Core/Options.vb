@@ -4,12 +4,12 @@ Public Class CleanOptions
     Public Property Scale As Integer = 4
     ''' <summary>False = gentle: a third of the photo as it is stays in the picture.</summary>
     Public Property Strong As Boolean = True
-    ''' <summary>The Id of the model that draws: see DrawModel.</summary>
-    Public Property Model As String = DrawModel.Standard.Id
+    ''' <summary>"auto": the model follows the memory of the graphics card. Or the Id of a DrawModel.</summary>
+    Public Property Draw As String = "auto"
 
     Public Sub Fix()
         If Not {2, 4, 8}.Contains(Scale) Then Scale = 4
-        Model = DrawModel.ById(Model).Id
+        If Not DrawModel.All.Any(Function(m) m.Id = Draw) Then Draw = "auto"
     End Sub
 
     Public Function Copy() As CleanOptions
@@ -95,19 +95,17 @@ Public Class DrawModel
 
     ''' <summary>The same settings as LocalMind: Lightning LoRA, cfg 1.</summary>
     Public Shared ReadOnly All As DrawModel() = {
-        New DrawModel With {.Id = "2.1", .Title = "Qwen-Image 2.1", .Steps = 4, .MostPixels = 2100000, .RamGb = 16,
-            .Net = "qwen", .Lora = "lightning", .Vae = "qwenvae", .Llm = "qwenllm", .Vision = "qwenvision"},
         New DrawModel With {.Id = "2511", .Title = "Qwen-Image Edit 2511", .Steps = 8, .FlowShift = 3, .MostPixels = 1050000, .RamGb = 30,
-            .Net = "edit", .Lora = "editlightning", .Vae = "editvae", .Llm = "editllm", .Vision = "editvision"}}
+            .Net = "edit", .Lora = "editlightning", .Vae = "editvae", .Llm = "editllm", .Vision = "editvision"},
+        New DrawModel With {.Id = "2.1", .Title = "Qwen-Image 2.1", .Steps = 4, .MostPixels = 2100000, .RamGb = 16,
+            .Net = "qwen", .Lora = "lightning", .Vae = "qwenvae", .Llm = "qwenllm", .Vision = "qwenvision"}}
 
-    Public Shared ReadOnly Property Standard As DrawModel
-        Get
-            Return All(0)
-        End Get
-    End Property
+    ''' <summary>The chosen model. By itself: Qwen-Image Edit 2511 on cards with 16 GB (they report 15.6 to 16.0) or more, as LocalMind does; Qwen-Image 2.1 on smaller ones.</summary>
+    Public Shared Function Choose(draw As String, vramGb As Double) As DrawModel
+        Return If(All.FirstOrDefault(Function(m) m.Id = draw), All.First(Function(m) m.Id = If(vramGb >= 15, "2511", "2.1")))
+    End Function
 
-    ''' <summary>The standard one when the name is not known.</summary>
-    Public Shared Function ById(id As String) As DrawModel
-        Return If(All.FirstOrDefault(Function(m) m.Id = id), Standard)
+    Public Shared Function Choose(draw As String, gpu As GpuInfo) As DrawModel
+        Return Choose(draw, If(gpu Is Nothing, 0, gpu.VramGb))
     End Function
 End Class

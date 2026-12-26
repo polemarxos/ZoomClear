@@ -72,14 +72,14 @@ Public Module Tester
             Dim n = opts.Skip(2).Take(6).Select(Function(x) Integer.Parse(x)).ToArray(), stem = Path.GetFileNameWithoutExtension(photo) & "-" & opts(1)
             Cleaner.TestPixels = n(5)
             If opts.Length > 8 Then SdEngine.TestEdit = opts(8)
-            Dim r As CleanResult = Nothing, o As New CleanOptions With {.Model = opts(1), .Scale = n(4)}
-            Dim ids = Cleaner.Needs(Nothing, o.Model).Where(Function(i) i <> "edit" OrElse SdEngine.TestEdit = "").ToArray()
+            Dim r As CleanResult = Nothing, o As New CleanOptions With {.Draw = opts(1), .Scale = n(4)}
+            Dim ids = Cleaner.Needs(Nothing, o.Draw).Where(Function(i) i <> "edit" OrElse SdEngine.TestEdit = "").ToArray()
             Task.Run(Async Function()
                          Await Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)
                          r = New Cleaner(Nothing).Run(ImageFiles.Load(photo), New Spot(n(0), n(1), n(2), n(3)), o, Nothing, CancellationToken.None)
                      End Function).GetAwaiter().GetResult()
             ImageFiles.Save(r.Before, Path.Combine(_out, stem & "-before.png")) : ImageFiles.Save(r.Picture, Path.Combine(_out, stem & "-after.png"))
-            Say(o.Model = opts(1) AndAlso Mixing.Locate(r.Before, r.Picture).Likeness > 0.86, $"{stem}: {r.Seconds:0} s {r.Note}")
+            Say(o.Draw = opts(1) AndAlso Mixing.Locate(r.Before, r.Picture).Likeness > 0.86, $"{stem}: {r.Seconds:0} s {r.Note}")
         Catch ex As Exception
             Say(False, ex.ToString())
         End Try
@@ -208,7 +208,7 @@ Public Module Tester
                 Shot(d, tag & "-8-phone-on")
             End Using
             Finish(phone.StopAsync(), 10)
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_, settings), "10-models"), (New ModelsDialog(Nothing, settings), "11-models-no-card"), (New ModelsDialog(gpu_, New AppSettings With {.Options = New CleanOptions With {.Model = "2511"}}), "12-models-2511")}
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_, settings), "10-models"), (New ModelsDialog(Nothing, settings), "11-models-no-card"), (New ModelsDialog(New GpuInfo With {.Name = "NVIDIA GeForce RTX 4070", .VramBytes = 12L << 30}, settings), "12-models-12gb")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)
