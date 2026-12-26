@@ -8,11 +8,11 @@ Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× a
 
 *A 130 × 100 pixel spot of a small photo: as it is, and 8× larger.*
 
-![The eyes of a cat before and after](docs/screenshots/3-cat.jpg)
+![The eye of a cat before and after](docs/screenshots/3-cat.jpg)
 
-| Before and after with a line | Feathers | |
-| --- | --- | --- |
-| ![Line between before and after](docs/screenshots/2-before-after-line.png) | ![Kingfisher before and after](docs/screenshots/4-feathers.png) | ![Another kingfisher before and after](docs/screenshots/5-wings.jpg) |
+| Before and after with a line | Feathers |
+| --- | --- |
+| ![Line between before and after](docs/screenshots/2-before-after-line.png) | ![Kingfisher before and after](docs/screenshots/4-feathers.png) |
 
 | Choose the spot | From the phone |
 | --- | --- |
@@ -20,7 +20,7 @@ Drag a frame around any part of a photo. ZoomClear enlarges it 2×, 4× or 8× a
 
 The detail is drawn by the AI, so it looks right but is not proof of what was really there.
 
-<sub>Photos (CC0): [white-throated kingfisher](https://commons.wikimedia.org/wiki/File:White-throated_kingfisher,_Sultanpur.jpg), [kingfisher](https://commons.wikimedia.org/wiki/File:Eisvogel_kingfisher.jpg), [kingfisher about to fly](https://commons.wikimedia.org/wiki/File:Kingfisher_bird_about_to_fly_(Unsplash).jpg), cat from scikit-image.</sub>
+<sub>Photos (CC0): [white-throated kingfisher](https://commons.wikimedia.org/wiki/File:White-throated_kingfisher,_Sultanpur.jpg), [kingfisher](https://commons.wikimedia.org/wiki/File:Eisvogel_kingfisher.jpg), cat from scikit-image.</sub>
 
 ## Download
 
