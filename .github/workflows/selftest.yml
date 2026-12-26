@@ -1,6 +1,7 @@
 name: Self-test and screenshots
 
 # On a real Windows machine: starts ZoomClear with --selftest, which downloads the models, cleans two spots, saves, opens every window and takes pictures. The machines have no graphics card, so one spot takes half an hour.
+# "short self-test" in the commit message leaves the models and the real spots out.
 on:
   workflow_dispatch:
   push:
@@ -56,10 +57,12 @@ jobs:
           Set-Content "$dir\version.txt" "engines-cuda13/$($new.name)"
       - name: Run
         shell: pwsh
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $out = Join-Path $pwd 'selftest'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $p = Start-Process publish\ZoomClear.exe -ArgumentList @('--selftest', $out, (Join-Path $pwd 'tests\photos')) -PassThru
+          $p = Start-Process publish\ZoomClear.exe -ArgumentList @('--selftest', $out, (Join-Path $pwd 'tests\photos'), $(if ($env:MESSAGE -like '*short self-test*') { 'short' } else { 'full' })) -PassThru
           $null = $p.Handle
           $done = $p.WaitForExit(9000000)
           if (-not $done) { Stop-Process $p -Force }

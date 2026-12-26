@@ -139,6 +139,38 @@ Public Class ModelTests
     End Sub
 
     <Fact>
+    Public Sub Files_and_engine_of_PastTint_are_used_together_with_LocalMind()
+        ' both apps lie next to ZoomClear's folder and are found without being chosen
+        Dim up = Directory.GetParent(Paths.BaseDir).FullName, id = Guid.NewGuid().ToString("N")
+        Dim tint = Path.Combine(up, "PastTint-" & id), mind = Path.Combine(up, "LocalMind-" & id), amd As New GpuInfo With {.Name = "AMD Radeon", .VramBytes = 16L << 30}
+        Dim put = Sub(f As String, size As Long)
+                      Directory.CreateDirectory(Path.GetDirectoryName(f))
+                      Using s = File.Create(f) : s.SetLength(size) : End Using
+                  End Sub
+        Try
+            Dim seed = Path.Combine(tint, "tools", "models", "seedvr2_ema_vae_fp16.safetensors"), lora = Path.Combine(mind, "Models", "Loras", "x.safetensors")
+            put(seed, Asset.ById("seedvae").Size) : put(lora, Asset.ById("lightning").Size)
+            Dim engine = Path.Combine(tint, "tools", "sd-vulkan")
+            Directory.CreateDirectory(engine)
+            LocalMindModels.Folder = ""
+            LocalMindModels.Search()
+            Assert.Equal(seed, Asset.ById("seedvae").Target())
+            Assert.Equal(lora, Asset.ById("lightning").Target())
+            Assert.Equal(("PastTint", "LocalMind"), (LocalMindModels.OwnerOf(seed), LocalMindModels.OwnerOf(lora)))
+            Assert.Contains("sd-vulkan", Cleaner.Needs(amd))                         ' the engine is not complete yet
+            File.WriteAllText(Path.Combine(engine, "sd-vulkan.ok"), "another version")
+            Assert.Contains("sd-vulkan", Cleaner.Needs(amd))
+            File.WriteAllText(Path.Combine(engine, "sd-vulkan.ok"), Asset.ById("sd-vulkan").Sha256)
+            Assert.DoesNotContain("sd-vulkan", Cleaner.Needs(amd))
+            Assert.Equal(engine, New SdEngine(amd).BorrowedFolder())
+            Assert.Equal({"lightning", "seedvae"}, LocalMindModels.Reused(Cleaner.Needs(amd)).Select(Function(a) a.Id))
+        Finally
+            Directory.Delete(tint, True) : Directory.Delete(mind, True)
+            LocalMindModels.Search()
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub The_engine_of_LocalMind_is_used_from_its_folder()
         Assert.Equal(1307, LocalMindEngine.VersionOf("master-1307-0a45f1e"))
         Assert.Equal(1310, LocalMindEngine.VersionOf("engines-cuda13/sd-master-1310-abcdef1-r12-bin-win-cuda13-x64.zip"))

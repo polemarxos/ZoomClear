@@ -41,9 +41,23 @@ Public Class SdEngine
         Return If(package = "sd-cuda", {"sd-cuda", "sd-cudart"}, {package})
     End Function
 
-    ''' <summary>What has to be downloaded for the engine: nothing when LocalMind's is used.</summary>
+    ''' <summary>What has to be downloaded for the engine: nothing when another app's is used.</summary>
     Public Function Assets() As String()
-        Return If(Shared_ Is Nothing, AssetsFor(Package), {})
+        Return If(Shared_ IsNot Nothing OrElse BorrowedFolder() <> "", {}, AssetsFor(Package))
+    End Function
+
+    ''' <summary>PastTint's copy of the same engine build, when it is complete and ZoomClear has none of its own; else empty.</summary>
+    Public Function BorrowedFolder() As String
+        Dim parts = AssetsFor(Package).Select(Function(i) Asset.ById(i)).ToArray()
+        If parts.All(Function(a) a.IsInstalled()) Then Return ""
+        For Each place In LocalMindModels.ToolFolders()
+            Dim dir = Path.Combine(place, parts(0).Folder)
+            Try
+                If parts.All(Function(a) File.Exists(Path.Combine(dir, a.Id & ".ok")) AndAlso File.ReadAllText(Path.Combine(dir, a.Id & ".ok")).Trim() = a.Sha256) Then Return dir
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            End Try
+        Next
+        Return ""
     End Function
 
     Public ReadOnly Property OnGpu As Boolean
@@ -60,7 +74,8 @@ Public Class SdEngine
 
     Private Function Exe() As String
         If Shared_ IsNot Nothing AndAlso File.Exists(Shared_.Exe) Then Return Shared_.Exe
-        Dim dir = Path.Combine(Paths.Tools, Asset.ById(Package).Folder)
+        Dim dir = BorrowedFolder()
+        If dir = "" Then dir = Path.Combine(Paths.Tools, Asset.ById(Package).Folder)
         Dim hit = Directory.GetFiles(dir, If(OperatingSystem.IsWindows(), "sd-cli.exe", "sd-cli"), SearchOption.AllDirectories).FirstOrDefault()
         If hit Is Nothing Then Throw New FileNotFoundException(Lang.T("Λείπει η μηχανή AI.", "The AI engine is missing."))
         Return hit

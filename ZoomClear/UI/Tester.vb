@@ -11,6 +11,8 @@ Imports System.Windows.Forms
 Public Module Tester
     Private _out As String
     Private _failed As Integer
+    ''' <summary>Without models and real jobs: only the windows and the search for shared files.</summary>
+    Private _short As Boolean
 
     Private Sub Say(ok As Boolean, text As String)
         If Not ok Then _failed += 1
@@ -24,7 +26,9 @@ Public Module Tester
         WindowsFormsSynchronizationContext.AutoInstall = False
         SynchronizationContext.SetSynchronizationContext(New WindowsFormsSynchronizationContext)
         Cleaner.TestPixels = 300 * 300
+        _short = opts.Contains("short")
         Try
+            If _short Then Exit Try
             Dim ids = Cleaner.Needs(Nothing)
             Task.Run(Function() Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)).GetAwaiter().GetResult()
             Say(Asset.Missing(ids).Count = 0, "models downloaded")
@@ -48,7 +52,7 @@ Public Module Tester
     Private Sub LocalMindEngineWorks(photos As String, card As GpuInfo)
         Dim e As New SdEngine(card)
         Say(e.Shared_ IsNot Nothing AndAlso e.Shared_.Flavor = "cuda13" AndAlso e.Assets().Length = 0, "CUDA 13 engine of LocalMind found: " & e.Shared_?.Tag)
-        If e.Shared_ Is Nothing Then Return
+        If e.Shared_ Is Nothing OrElse _short Then Return
         Try
             Dim small = Path.Combine(_out, "lm-in.png"), big = Path.Combine(_out, "lm-large.png")
             ImageFiles.Save(ImageFiles.Load(Path.Combine(photos, "cat.jpg")).Crop(170, 80, 64, 64).Resize(256, 256), small)
@@ -125,6 +129,7 @@ Public Module Tester
             Shot(f, tag & "-3-small-spot")
             If full Then
                 For Each job In {(New Spot(170, 80, 40, 40), "small", 4), (New Spot(180, 70, 130, 110), "large", 2)}
+                    If _short Then Exit For
                     f.TestSpot(job.Item1)
                     f.TestScale(job.Item3)
                     Dim run_ = f.CleanAsync(False)
@@ -139,6 +144,7 @@ Public Module Tester
                     ImageFiles.Save(r.Before, Path.Combine(_out, $"spot-{job.Item2}-before.png"))
                     ImageFiles.Save(r.Picture, Path.Combine(_out, $"spot-{job.Item2}-after.png"))
                 Next
+                If _short Then f.TestPretend(New Spot(180, 70, 130, 110), 2)
                 Dim target = Path.Combine(_out, "saved.jpg"), last = f.TestResult
                 f.SaveResult(target)
                 Say(File.Exists(target) AndAlso ImageFiles.Load(target).W = last.Picture.W, "saved and opened again")
@@ -157,9 +163,19 @@ Public Module Tester
                     Using s = File.Create(Path.Combine(store, id & ".safetensors")) : s.SetLength(Asset.ById(id).Size) : End Using
                 Next
                 LocalMindModels.Folder = mind
-                Say(LocalMindModels.Reused({"qwenvae", "lightning", "noct"}).Count = 2, "models of LocalMind found in another folder")
+                Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("noct")) = "", "models of LocalMind found in another folder")
                 LocalMindEngineWorks(photos, gpu_)
+                ' a pretended PastTint next to ZoomClear's folder, found without being chosen
+                Dim tint = Path.Combine(Directory.GetParent(Paths.BaseDir).FullName, "PastTint"), models = Path.Combine(tint, "tools", "models")
+                Directory.CreateDirectory(models)
+                If _short Then
+                    Using s = File.Create(Path.Combine(models, "seedvr2_7b_sharp_int8_convrot.safetensors")) : s.SetLength(Asset.ById("seed7b").Size) : End Using
+                    LocalMindModels.Search()
+                    Say(LocalMindModels.Reused({"seed7b"}).Count = 1 AndAlso LocalMindModels.OwnerOf(Asset.ById("seed7b").Target()) = "PastTint", "SeedVR2 of PastTint found: " & Asset.ById("seed7b").Target())
+                End If
             Else
+                Directory.Delete(Path.Combine(Directory.GetParent(Paths.BaseDir).FullName, "PastTint"), True)
+                LocalMindModels.Search()
                 LocalMindModels.Folder = ""
                 Directory.Delete(Path.Combine(_out, "store"), True)
             End If

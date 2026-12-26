@@ -178,6 +178,7 @@ Public Class MainForm
         Dim sx = If(_result IsNot Nothing, _which.Right + Dip(14), Dip(14))
         _status.Bounds = New Rectangle(sx, Dip(10), Math.Max(10, _memory.Left - sx - Dip(6)), Dip(30))
 
+        If _status.Width < Dip(90) Then _status.Visible = False
         Dim m = Dip(16), cw = sideW - 2 * m, y = Dip(12)
         Dim place = Sub(c As Control, gap As Integer)
                         For Each l In _labels.Where(Function(q) q.Above Is c)
@@ -586,6 +587,13 @@ Public Class MainForm
     Friend Sub TestScale(scale As Integer)
         _scale.Value = scale.ToString()
         Remember()
+    End Sub
+    ''' <summary>A plain enlargement as the result, for pictures of the window without the models.</summary>
+    Friend Sub TestPretend(s As Spot, scale As Integer)
+        Dim p = _photo.Crop(s.X, s.Y, s.W, s.H).Resize(s.W * scale, s.H * scale)
+        _result = New CleanResult With {.Picture = p, .Before = p, .Spot = s, .Scale = scale}
+        Switch_(True)
+        Refresh_()
     End Sub
     Friend Sub TestSpot(s As Spot)
         _view.Spot = s

@@ -20,7 +20,7 @@ Public Class Asset
     Public Property Extract As Dictionary(Of String, String)
     Public Property FileName As String
 
-    ''' <summary>LocalMind may already have this file.</summary>
+    ''' <summary>LocalMind or PastTint may already have this file.</summary>
     Public Property InLocalMind As Boolean
     ''' <summary>A zip whose files all go into the folder.</summary>
     Public Property UnpackAll As Boolean
@@ -222,7 +222,7 @@ Public Module Retired
     Private ReadOnly Models As String() = {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "qwen_image_2.1-Q4_0.gguf"}
     Private ReadOnly Parts As String() = {"nomos-*.part", "codeformer-*.part", "yunet-*.part", "qwenq4-*.part"}
 
-    ''' <summary>Deletes them from ZoomClear's own folder, never from LocalMind's. Returns the bytes that became free.</summary>
+    ''' <summary>Deletes them from ZoomClear's own folder, never from those of other apps. Returns the bytes that became free.</summary>
     Public Function Remove() As Long
         Dim freed = 0L
         Try

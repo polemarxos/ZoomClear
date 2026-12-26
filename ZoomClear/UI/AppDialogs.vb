@@ -24,9 +24,9 @@ Public Class ModelsDialog
         AddLabel(If(plan.Slow, Lang.T("Με λιγότερο από 8 GB μνήμη γραφικών δουλεύει, αλλά πολύ αργά: από πολλά λεπτά μέχρι πάνω από μία ώρα για κάθε σημείο.", "With less than 8 GB of graphics memory it works, but very slowly: from many minutes to more than an hour for each spot."), Lang.T("Το ZoomClear χρησιμοποιεί δύο μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear uses two AI models. They are downloaded once; after that everything runs on your PC.")), 24, 50, 492, 44, True)
         Dim y = 104
         Dim row = Sub(name As String, models As String, ids As String())
-                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), mind = LocalMindModels.Reused(ids).Count > 0
+                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), from = String.Join(", ", LocalMindModels.Reused(ids).Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
                       AddLabel(name, 24, y, 290, 22, False, 10, True)
-                      Dim size = AddLabel(If(ids.Length = 0, "", If(mind, "LocalMind · ", "") & If(left = 0, Lang.T("έτοιμο", "ready"), Fmt.Bytes(left))), 320, y, 196, 22, True)
+                      Dim size = AddLabel(If(ids.Length = 0, "", If(from <> "", from & " · ", "") & If(left = 0, Lang.T("έτοιμο", "ready"), Fmt.Bytes(left))), 320, y, 196, 22, True)
                       size.TextAlign = ContentAlignment.TopRight
                       AddLabel(models, 24, y + 23, 492, 20, True, 9)
                       y += 56
@@ -34,15 +34,16 @@ Public Class ModelsDialog
         row(Lang.T("1. Ζουμ και λεπτομέρεια", "1. Zoom and detail"), "Noct Q V4 (Qwen-Image 2.1) · Lightning · Qwen3-VL", {"noct", "lightning", "qwenvae", "qwenllm", "qwenvision"})
         row(Lang.T("2. Μεγέθυνση", "2. Enlarging"), Asset.ById(plan.Seed).Title, {plan.Seed, "seedvae"})
         Dim reused = LocalMindModels.Reused(everything), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
-        Dim about As String
+        Dim about As String, names = String.Join(" + ", reused.Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
         If reused.Count > 0 Then
-            about = Lang.T($"Από το LocalMind: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From LocalMind: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
+            about = Lang.T($"Από το {names}: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From {names}: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
         ElseIf roots.Count > 0 Then
-            about = Lang.T("Στο LocalMind δεν βρέθηκε κανένα από αυτά τα μοντέλα. Έψαξα εδώ: ", "None of these models were found in LocalMind. Searched: ") & String.Join(", ", roots.Take(2))
+            about = Lang.T("Δεν χρησιμοποιείται κανένα μοντέλο από άλλη εφαρμογή. Έψαξα εδώ: ", "No model of another app is used. Searched: ") & String.Join(", ", roots.Take(2))
         Else
-            about = Lang.T("Αν έχεις το LocalMind, διάλεξε τον φάκελό του για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind, choose its folder so that its models are not downloaded again.")
+            about = Lang.T("Αν έχεις το LocalMind ή το PastTint, διάλεξε τον φάκελό του για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind or PastTint, choose its folder so that its models are not downloaded again.")
         End If
         If engine IsNot Nothing Then about = Lang.T($"Μηχανή AI από το LocalMind: {engine.Title}. ", $"AI engine from LocalMind: {engine.Title}. ") & about
+        If New SdEngine(gpu).BorrowedFolder() <> "" AndAlso engine Is Nothing Then about = Lang.T("Μηχανή AI από το PastTint. ", "AI engine from PastTint. ") & about
         Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder")
         pick.Location = New Point(Dip(516) - pick.Width, Dip(y + 6))
         AddHandler pick.Click, Sub()
@@ -73,13 +74,13 @@ Public Class ModelsDialog
 
     ''' <summary>Asks for a folder with models; empty when nothing useful was chosen.</summary>
     Public Shared Function AskFolder(owner As IWin32Window) As String
-        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή ο φάκελος με τα μοντέλα του", "LocalMind's folder, or the folder with its models")}
+        Using d As New FolderBrowserDialog With {.UseDescriptionForTitle = True, .Description = Lang.T("Ο φάκελος του LocalMind ή του PastTint, ή ο φάκελος με τα μοντέλα", "The folder of LocalMind or PastTint, or the folder with the models")}
             Dim now = LocalMindModels.Roots().FirstOrDefault()
             If now IsNot Nothing Then d.InitialDirectory = now
             If d.ShowDialog(owner) <> DialogResult.OK Then Return ""
             If LocalMindModels.RootsOf(d.SelectedPath).Count > 0 OrElse Directory.Exists(Path.Combine(d.SelectedPath, "Engine")) Then Return d.SelectedPath
         End Using
-        MsgDialog.Info(owner, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή τον φάκελο όπου αποθηκεύει τα μοντέλα του.", "Choose the folder that contains LocalMind.exe, or the folder where it stores its models."))
+        MsgDialog.Info(owner, Lang.T("Δεν βρέθηκαν μοντέλα εκεί", "No models were found there"), Lang.T("Διάλεξε τον φάκελο που περιέχει το LocalMind.exe ή το PastTint.exe, ή τον φάκελο με τα μοντέλα.", "Choose the folder that contains LocalMind.exe or PastTint.exe, or the folder with the models."))
         Return ""
     End Function
 
@@ -228,7 +229,7 @@ Public Class SettingsDialog
         _theme.Add("dark", Lang.T("Σκούρα", "Dark")) : _theme.Add("light", Lang.T("Φωτεινή", "Light"))
         _theme.Value = If(settings.Dark, "dark", "light")
 
-        AddLabel("LocalMind", 24, 177, 170, 24, False, 9.5F, True)
+        AddLabel("LocalMind, PastTint", 24, 177, 172, 24, False, 9.5F, True)
         _mind = AddLabel("", 200, 178, 250, 22, True, 9)
         _mind.AutoEllipsis = True
         Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(170)}
@@ -236,7 +237,7 @@ Public Class SettingsDialog
         _mind.Width = pick.Left - Dip(210)
         AddHandler pick.Click, Sub() ChooseMind()
         Body.Controls.Add(pick)
-        AddLabel(Lang.T("Μοντέλα που έχει ήδη το LocalMind χρησιμοποιούνται από εκεί.", "Models that LocalMind already has are used from there."), 200, 208, 356, 22, True, 8.5F)
+        AddLabel(Lang.T("Ό,τι έχουν ήδη χρησιμοποιείται από εκεί, χωρίς νέα λήψη.", "What they already have is used, not downloaded again."), 200, 208, 356, 22, True, 8.5F)
         ShowMind()
 
         AddLabel(Lang.T("Θύρα για το κινητό", "Port for the phone"), 24, 247, 170, 24, False, 9.5F, True)
@@ -274,7 +275,7 @@ Public Class SettingsDialog
 
     Private Sub ShowMind()
         Dim r = If(_folder <> "", LocalMindModels.RootsOf(_folder), LocalMindModels.Roots())
-        _mind.Text = If(r.Count > 0, r(0), Lang.T("Δεν βρέθηκε", "Not found"))
+        _mind.Text = If(r.Count > 0, String.Join(" · ", r), Lang.T("Δεν βρέθηκαν", "Not found"))
     End Sub
 
     Private Sub ChooseMind()

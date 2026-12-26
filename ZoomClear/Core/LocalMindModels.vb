@@ -2,9 +2,10 @@ Imports System.IO
 Imports System.Text.Json
 Imports System.Text.RegularExpressions
 
-''' <summary>Finds model files that LocalMind has already downloaded, so that they are not downloaded twice.</summary>
+''' <summary>Finds files that LocalMind and PastTint have already downloaded, so that they are not downloaded twice.</summary>
 Public Module LocalMindModels
     Private ReadOnly _gate As New Object
+    Private ReadOnly Names As String() = {"LocalMind", "PastTint"}
     Private _index As Dictionary(Of Long, List(Of String))
     Private _folder As String = ""
     Private _places As New List(Of String), _apps As New List(Of String)
@@ -48,9 +49,28 @@ Public Module LocalMindModels
         Return l.Where(Function(d) Directory.Exists(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
     End Function
 
+    ''' <summary>"PastTint" or "LocalMind": where a file outside ZoomClear's own folder comes from.</summary>
+    Public Function OwnerOf(file As String) As String
+        For Each place In ToolFolders()
+            If file.StartsWith(place & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then Return "PastTint"
+        Next
+        Return "LocalMind"
+    End Function
+
+    ''' <summary>The "tools" folders of PastTint: models, and the same builds of the AI engine as ZoomClear's.</summary>
+    Public Function ToolFolders() As List(Of String)
+        SyncLock _gate
+            Return {_folder}.Concat(_apps).Where(Function(p) p <> "").Select(Function(p) Path.Combine(p, "tools")).Where(Function(d) Directory.Exists(d) AndAlso Not SameFolder(d, Paths.Tools)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+        End SyncLock
+    End Function
+
+    Private Function SameFolder(a As String, b As String) As Boolean
+        Return Path.GetFullPath(a).TrimEnd("\"c, "/"c).Equals(Path.GetFullPath(b).TrimEnd("\"c, "/"c), StringComparison.OrdinalIgnoreCase)
+    End Function
+
     ''' <summary>
     ''' The folders with models that belong to a folder: LocalMind keeps them in "Models" next to its exe, or anywhere else when
-    ''' its settings say so. A folder that holds the models itself is fine too.
+    ''' its settings say so; PastTint in "tools\models". A folder that holds the models itself is fine too.
     ''' </summary>
     Public Function RootsOf(dir As String) As List(Of String)
         Dim l As New List(Of String)
@@ -60,6 +80,8 @@ Public Module LocalMindModels
                 Dim other = ModelsFolderIn(s)
                 If other <> "" AndAlso Directory.Exists(other) Then l.Add(other)
             Next
+            Dim tint = Path.Combine(dir, "tools", "models")
+            If Directory.Exists(tint) AndAlso Not SameFolder(Path.Combine(dir, "tools"), Paths.Tools) Then l.Add(tint)
             If Directory.Exists(Path.Combine(dir, "Models")) Then
                 l.Add(Path.Combine(dir, "Models"))
             ElseIf {"Images", "Loras"}.Any(Function(n) Directory.Exists(Path.Combine(dir, n))) OrElse
@@ -131,17 +153,17 @@ Public Module LocalMindModels
         End Try
     End Function
 
-    ''' <summary>Looks where LocalMind can be: running copies, installer entries, its folders in the user profile, and folders named LocalMind.</summary>
+    ''' <summary>Looks where LocalMind and PastTint can be: running copies, installer entries, folders in the user profile, and folders with their names.</summary>
     Public Sub Search()
         Dim l As New List(Of String)
         Try
-            For Each p In Process.GetProcessesByName("LocalMind")
+            For Each p In Names.SelectMany(Function(n) Process.GetProcessesByName(n))
                 Using p
                     l.Add(Path.GetDirectoryName(p.MainModule.FileName))
                 End Using
             Next
         Catch ex As Exception
-            Log.Write("Could not ask the running LocalMind: " & ex.Message)
+            Log.Write("Could not ask the running apps: " & ex.Message)
         End Try
         If OperatingSystem.IsWindows() Then
             For Each hive In {Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine}
@@ -150,7 +172,7 @@ Public Module LocalMindModels
                         If k Is Nothing Then Continue For
                         For Each name In k.GetSubKeyNames()
                             Using s = k.OpenSubKey(name)
-                                If Regex.IsMatch(If(TryCast(s?.GetValue("DisplayName"), String), ""), "^LocalMind\b") Then l.Add(TryCast(s.GetValue("InstallLocation"), String))
+                                If Regex.IsMatch(If(TryCast(s?.GetValue("DisplayName"), String), ""), "^(LocalMind|PastTint)\b") Then l.Add(TryCast(s.GetValue("InstallLocation"), String))
                             End Using
                         Next
                     End Using
@@ -160,7 +182,7 @@ Public Module LocalMindModels
         End If
         l.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LocalMind"))
         l.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalMind"))
-        ' portable copies: any folder with LocalMind in its name, at most two levels down in the usual places
+        ' portable copies: any folder with one of the names in its own, at most two levels down in the usual places
         Dim starts As New List(Of String) From {Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")}
         Dim up = Directory.GetParent(Paths.BaseDir)
         If up IsNot Nothing Then starts.Insert(0, up.FullName)
@@ -175,7 +197,7 @@ Public Module LocalMindModels
                     If Named(one) Then l.Add(one)
                     If clock.ElapsedMilliseconds > 4000 Then Exit For
                     If OperatingSystem.IsWindows() AndAlso Path.GetFileName(one).Equals("Windows", StringComparison.OrdinalIgnoreCase) Then Continue For
-                    l.AddRange(Directory.EnumerateDirectories(one, "*LocalMind*", quiet))
+                    For Each n In Names : l.AddRange(Directory.EnumerateDirectories(one, "*" & n & "*", quiet)) : Next
                 Next
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
             End Try
@@ -185,14 +207,14 @@ Public Module LocalMindModels
             _places = _apps.Where(Function(p) RootsOf(p).Count > 0).ToList()
             _index = Nothing
         End SyncLock
-        Log.Write("LocalMind: " & If(_places.Count = 0, "not found", String.Join(" | ", _places)))
+        Log.Write("LocalMind and PastTint: " & If(_places.Count = 0, "not found", String.Join(" | ", _places)))
     End Sub
 
     Private Function Named(dir As String) As Boolean
-        Return Path.GetFileName(dir).Contains("LocalMind", StringComparison.OrdinalIgnoreCase)
+        Return Names.Any(Function(n) Path.GetFileName(dir).Contains(n, StringComparison.OrdinalIgnoreCase))
     End Function
 
-    ''' <summary>The files of a list that come from LocalMind and not from ZoomClear's own folder.</summary>
+    ''' <summary>The files of a list that come from another app and not from ZoomClear's own folder.</summary>
     Public Function Reused(ids As IEnumerable(Of String)) As List(Of Asset)
         Return ids.Select(Function(i) Asset.ById(i)).Where(Function(a) a.InLocalMind AndAlso Find(a) IsNot Nothing AndAlso a.Target() = Find(a)).ToList()
     End Function
