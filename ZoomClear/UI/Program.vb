@@ -75,7 +75,10 @@ Public Module Program
     End Function
 
     Friend Function MakePhone(settings As AppSettings) As PhoneServer
-        Return New PhoneServer(Function(p, s, o, r, ct) JobQueue.RunAsync(p, s, o, settings.Device, r, ct),
-                               Function() String.Join(", ", Asset.Missing(Cleaner.Needs(Gpu.Choose(settings.Device))).Select(Function(a) a.Title)))
+        Return New PhoneServer(Function(p, s, o, r, ct)
+                                   o.Model = settings.Options.Model
+                                   Return JobQueue.RunAsync(p, s, o, settings.Device, r, ct)
+                               End Function,
+                               Function() String.Join(", ", Asset.Missing(Cleaner.Needs(Gpu.Choose(settings.Device), settings.Options.Model)).Select(Function(a) a.Title)))
     End Function
 End Module

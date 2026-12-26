@@ -67,12 +67,13 @@ Public Class ModelTests
     End Sub
 
     <Fact>
-    Public Sub Only_Noct_Q_and_SeedVR2_are_used()
+    Public Sub Qwen_draws_and_SeedVR2_enlarges()
         For Each gb In {0, 6, 8, 16}
             For Each name In {"NVIDIA GeForce RTX", "AMD Radeon"}
-                Dim n = Cleaner.Needs(If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}))
-                For Each id In n : Assert.NotNull(Asset.ById(id)) : Next
-                Assert.Equal({"noct", "lightning", "qwenvae", "qwenllm", "qwenvision", If(gb = 16, "seed7b", "seed3b"), "seedvae"}, n.Where(Function(x) Not x.StartsWith("sd-")))
+                Dim card = If(gb = 0, Nothing, New GpuInfo With {.Name = name, .VramBytes = CLng(gb) << 30}), seed = If(gb = 16, "seed7b", "seed3b")
+                For Each id In Cleaner.Needs(card, "2511") : Assert.NotNull(Asset.ById(id)) : Next
+                Assert.Equal({"qwen", "lightning", "qwenvae", "qwenllm", "qwenvision", seed, "seedvae"}, Cleaner.Needs(card).Where(Function(x) Not x.StartsWith("sd-")))
+                Assert.Equal({"edit", "editlightning", "editvae", "editllm", "editvision", seed, "seedvae"}, Cleaner.Needs(card, "2511").Where(Function(x) Not x.StartsWith("sd-")))
             Next
         Next
         Assert.DoesNotContain(Asset.All, Function(a) {"nomos", "codeformer", "yunet", "onnxruntime", "directml", "qwenq4"}.Contains(a.Id))
@@ -81,8 +82,31 @@ Public Class ModelTests
     End Sub
 
     <Fact>
+    Public Sub Qwen_Image_2_1_is_the_standard_and_unknown_names_become_it()
+        Assert.Equal("2.1", New CleanOptions().Model)
+        For Each c In {("2511", "2511"), ("2.1", "2.1"), ("other", "2.1"), ("", "2.1")}
+            Dim o As New CleanOptions With {.Model = c.Item1}
+            o.Fix()
+            Assert.Equal(c.Item2, o.Model)
+        Next
+    End Sub
+
+    <Theory>
+    <InlineData("2.1", "4", "qwen_image_2.1_int8_convrot.safetensors", False)> <InlineData("2511", "8", "qwen_image_edit_2511_int8_convrot.safetensors", True)>
+    Public Sub Each_model_runs_with_its_own_steps(id As String, steps As String, file As String, shift As Boolean)
+        Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
+        Dim a = e.DrawArgs(DrawModel.ById(id), "in.png", "out.png", 1024, 1024, 42, 32)
+        Assert.Equal(steps, a(Array.IndexOf(a, "--steps") + 1))
+        Assert.Equal("1", a(Array.IndexOf(a, "--cfg-scale") + 1))
+        Assert.Equal(file, Path.GetFileName(a(Array.IndexOf(a, "--diffusion-model") + 1)))
+        Assert.Equal(shift, a.Contains("--flow-shift"))
+        Assert.Contains("--offload-to-cpu", a)
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(a(Array.IndexOf(a, "-p") + 1), "<lora:"))
+    End Sub
+
+    <Fact>
     Public Sub Old_models_are_deleted_and_the_others_stay()
-        Dim dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime"), keep = Path.Combine(dir, "NoctQ_V4_int8_convrot.safetensors")
+        Dim dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime"), keep = Path.Combine(dir, "qwen_image_2.1_int8_convrot.safetensors")
         Directory.CreateDirectory(dir) : Directory.CreateDirectory(onnx)
         For Each f In {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "codeformer-21710e7a.part"} : File.WriteAllText(Path.Combine(dir, f), "1234") : Next
         File.WriteAllText(Path.Combine(onnx, "onnxruntime.dll"), "1234") : File.WriteAllText(keep, "x")
@@ -107,7 +131,7 @@ Public Class ModelTests
             LocalMindModels.Folder = dir
             Assert.Equal(f, a.Target())
             Assert.True(a.IsInstalled())
-            Assert.Null(LocalMindModels.Find(Asset.ById("noct")))
+            Assert.Null(LocalMindModels.Find(Asset.ById("qwen")))
         Finally
             LocalMindModels.Folder = ""
             Directory.Delete(dir, True)
@@ -131,7 +155,7 @@ Public Class ModelTests
                 LocalMindModels.Folder = chosen
                 Assert.Equal(f, LocalMindModels.Find(a))
             Next
-            Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "noct", "seedvae"}).Select(Function(x) x.Id))
+            Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "qwen", "seedvae"}).Select(Function(x) x.Id))
         Finally
             LocalMindModels.Folder = ""
             Directory.Delete(dir, True)

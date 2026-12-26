@@ -27,6 +27,7 @@ Public Module Tester
         SynchronizationContext.SetSynchronizationContext(New WindowsFormsSynchronizationContext)
         Cleaner.TestPixels = 300 * 300
         _short = opts.Contains("short")
+        If opts.Contains("one") Then Return One(photos, opts)
         Try
             If _short Then Exit Try
             Dim ids = Cleaner.Needs(Nothing)
@@ -64,6 +65,26 @@ Public Module Tester
             Say(False, "LocalMind's engine: " & ex.Message)
         End Try
     End Sub
+
+    ''' <summary>One real job. photos: the photo; opts: one, model, x, y, w, h, scale, pixels, and a smaller file for Qwen-Image Edit 2511 when this PC can't hold the real one.</summary>
+    Private Function One(photo As String, opts As String()) As Integer
+        Try
+            Dim n = opts.Skip(2).Take(6).Select(Function(x) Integer.Parse(x)).ToArray(), stem = Path.GetFileNameWithoutExtension(photo) & "-" & opts(1)
+            Cleaner.TestPixels = n(5)
+            If opts.Length > 8 Then SdEngine.TestEdit = opts(8)
+            Dim r As CleanResult = Nothing, o As New CleanOptions With {.Model = opts(1), .Scale = n(4)}
+            Dim ids = Cleaner.Needs(Nothing, o.Model).Where(Function(i) i <> "edit" OrElse SdEngine.TestEdit = "").ToArray()
+            Task.Run(Async Function()
+                         Await Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)
+                         r = New Cleaner(Nothing).Run(ImageFiles.Load(photo), New Spot(n(0), n(1), n(2), n(3)), o, Nothing, CancellationToken.None)
+                     End Function).GetAwaiter().GetResult()
+            ImageFiles.Save(r.Before, Path.Combine(_out, stem & "-before.png")) : ImageFiles.Save(r.Picture, Path.Combine(_out, stem & "-after.png"))
+            Say(o.Model = opts(1) AndAlso Mixing.Locate(r.Before, r.Picture).Likeness > 0.86, $"{stem}: {r.Seconds:0} s {r.Note}")
+        Catch ex As Exception
+            Say(False, ex.ToString())
+        End Try
+        Return If(_failed = 0, 0, 2)
+    End Function
 
     Private Sub Wait(ms As Integer)
         Dim t = Stopwatch.StartNew()
@@ -163,7 +184,7 @@ Public Module Tester
                     Using s = File.Create(Path.Combine(store, id & ".safetensors")) : s.SetLength(Asset.ById(id).Size) : End Using
                 Next
                 LocalMindModels.Folder = mind
-                Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("noct")) = "", "models of LocalMind found in another folder")
+                Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("qwen")) = "", "models of LocalMind found in another folder")
                 LocalMindEngineWorks(photos, gpu_)
                 ' a pretended PastTint next to ZoomClear's folder, found without being chosen
                 Dim tint = Path.Combine(Directory.GetParent(Paths.BaseDir).FullName, "PastTint"), models = Path.Combine(tint, "tools", "models")
@@ -187,7 +208,7 @@ Public Module Tester
                 Shot(d, tag & "-8-phone-on")
             End Using
             Finish(phone.StopAsync(), 10)
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_), "10-models"), (New ModelsDialog(Nothing), "11-models-no-card")}
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_, settings), "10-models"), (New ModelsDialog(Nothing, settings), "11-models-no-card"), (New ModelsDialog(gpu_, New AppSettings With {.Options = New CleanOptions With {.Model = "2511"}}), "12-models-2511")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)

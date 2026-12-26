@@ -4,6 +4,10 @@ name: Self-test and screenshots
 # "short self-test" in the commit message leaves the models and the real spots out.
 on:
   workflow_dispatch:
+    inputs:
+      kind:
+        description: 'short (windows only), full, or: one <photo> <model> x y w h scale pixels'
+        default: short
   push:
     branches: [ dev ]
 
@@ -11,13 +15,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: selftest-${{ github.ref }}
+  group: selftest-${{ github.ref }}-${{ inputs.kind }}
   cancel-in-progress: true
 
 jobs:
   selftest:
     runs-on: windows-latest
-    timeout-minutes: 200
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -59,12 +63,27 @@ jobs:
         shell: pwsh
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
+          KIND: ${{ inputs.kind }}
         run: |
           $out = Join-Path $pwd 'selftest'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $p = Start-Process publish\ZoomClear.exe -ArgumentList @('--selftest', $out, (Join-Path $pwd 'tests\photos'), $(if ($env:MESSAGE -like '*short self-test*') { 'short' } else { 'full' })) -PassThru
+          $photos = Join-Path $pwd 'tests\photos'
+          $kind = "$env:KIND".Split(' ')
+          if ($kind[0] -eq 'one') {
+            $list = @('--selftest', $out, (Join-Path $photos $kind[1]), 'one') + $kind[2..8]
+            # the real Qwen-Image Edit 2511 does not fit the memory of this machine: the same model in 2 bits takes its place
+            if ($kind[2] -eq '2511') {
+              $q2 = Join-Path $pwd 'edit-q2.gguf'
+              curl.exe -sSL --fail -o $q2 https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/52838251db242ddd8e8d0118de36c71006d7c397/qwen-image-edit-2511-Q2_K.gguf
+              if ((Get-FileHash $q2 -Algorithm SHA256).Hash -ne '088f48caa6a6a6049f30949579f0fe0a9ec98a95170c3bb5d5c0cd04e6610999') { throw 'wrong file' }
+              $list += $q2
+            }
+          } else {
+            $list = @('--selftest', $out, $photos, $(if ($env:KIND -eq 'short' -or $env:MESSAGE -like '*short self-test*') { 'short' } else { 'full' }))
+          }
+          $p = Start-Process publish\ZoomClear.exe -ArgumentList $list -PassThru
           $null = $p.Handle
-          $done = $p.WaitForExit(9000000)
+          $done = $p.WaitForExit(18000000)
           if (-not $done) { Stop-Process $p -Force }
           Copy-Item publish\zoomclear.log $out -ErrorAction SilentlyContinue
           Get-ChildItem publish -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

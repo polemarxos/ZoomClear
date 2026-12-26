@@ -4,9 +4,12 @@ Public Class CleanOptions
     Public Property Scale As Integer = 4
     ''' <summary>False = gentle: a third of the photo as it is stays in the picture.</summary>
     Public Property Strong As Boolean = True
+    ''' <summary>The Id of the model that draws: see DrawModel.</summary>
+    Public Property Model As String = DrawModel.Standard.Id
 
     Public Sub Fix()
         If Not {2, 4, 8}.Contains(Scale) Then Scale = 4
+        Model = DrawModel.ById(Model).Id
     End Sub
 
     Public Function Copy() As CleanOptions
@@ -66,3 +69,45 @@ Public Module Limits
         Return CLng(s.W) * s.H * 4 > MostOutput
     End Function
 End Module
+
+''' <summary>A model that can redraw a spot, with everything it needs. SeedVR2 enlarges after each of them.</summary>
+Public Class DrawModel
+    Public Property Id As String
+    Public Property Title As String
+    Public Property Steps As Integer
+    ''' <summary>0 = the engine's own value.</summary>
+    Public Property FlowShift As Integer
+    ''' <summary>The most pixels it draws well.</summary>
+    Public Property MostPixels As Double
+    ''' <summary>RAM in GB that a PC should have: what the card can't hold waits there.</summary>
+    Public Property RamGb As Integer
+    Public Property Net As String
+    Public Property Lora As String
+    Public Property Vae As String
+    Public Property Llm As String
+    Public Property Vision As String
+
+    Public ReadOnly Property Files As String()
+        Get
+            Return {Net, Lora, Vae, Llm, Vision}
+        End Get
+    End Property
+
+    ''' <summary>The same settings as LocalMind: Lightning LoRA, cfg 1.</summary>
+    Public Shared ReadOnly All As DrawModel() = {
+        New DrawModel With {.Id = "2.1", .Title = "Qwen-Image 2.1", .Steps = 4, .MostPixels = 2100000, .RamGb = 16,
+            .Net = "qwen", .Lora = "lightning", .Vae = "qwenvae", .Llm = "qwenllm", .Vision = "qwenvision"},
+        New DrawModel With {.Id = "2511", .Title = "Qwen-Image Edit 2511", .Steps = 8, .FlowShift = 3, .MostPixels = 1050000, .RamGb = 30,
+            .Net = "edit", .Lora = "editlightning", .Vae = "editvae", .Llm = "editllm", .Vision = "editvision"}}
+
+    Public Shared ReadOnly Property Standard As DrawModel
+        Get
+            Return All(0)
+        End Get
+    End Property
+
+    ''' <summary>The standard one when the name is not known.</summary>
+    Public Shared Function ById(id As String) As DrawModel
+        Return If(All.FirstOrDefault(Function(m) m.Id = id), Standard)
+    End Function
+End Class

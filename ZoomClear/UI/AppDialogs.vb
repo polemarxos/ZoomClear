@@ -17,12 +17,22 @@ End Module
 Public Class ModelsDialog
     Inherits DialogBase
 
-    Public Sub New(gpu As GpuInfo)
-        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 384)
-        Dim plan = ModelPlan.ForCard(gpu), everything = Cleaner.Needs(gpu)
+    Public Sub New(gpu As GpuInfo, settings As AppSettings)
+        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 432)
+        Dim plan = ModelPlan.ForCard(gpu), model = DrawModel.ById(settings.Options.Model), everything = Cleaner.Needs(gpu, model.Id)
         AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 492, 28, False, 12, True)
         AddLabel(If(plan.Slow, Lang.T("Με λιγότερο από 8 GB μνήμη γραφικών δουλεύει, αλλά πολύ αργά: από πολλά λεπτά μέχρι πάνω από μία ώρα για κάθε σημείο.", "With less than 8 GB of graphics memory it works, but very slowly: from many minutes to more than an hour for each spot."), Lang.T("Το ZoomClear χρησιμοποιεί δύο μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear uses two AI models. They are downloaded once; after that everything runs on your PC.")), 24, 50, 492, 44, True)
-        Dim y = 104
+        Dim choose As New Choice
+        For Each m In DrawModel.All : choose.Add(m.Id, m.Title & If(m Is DrawModel.Standard, Lang.T(" (προτείνεται)", " (recommended)"), "")) : Next
+        choose.Value = model.Id
+        choose.Bounds = New Rectangle(Dip(24), Dip(102), Dip(492), Dip(36))
+        AddHandler choose.Changed, Sub()
+                                       settings.Options.Model = choose.Value
+                                       settings.Save()
+                                       DialogResult = DialogResult.Retry
+                                   End Sub
+        Body.Controls.Add(choose)
+        Dim y = 152
         Dim row = Sub(name As String, models As String, ids As String())
                       Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), from = String.Join(", ", LocalMindModels.Reused(ids).Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
                       AddLabel(name, 24, y, 290, 22, False, 10, True)
@@ -31,7 +41,8 @@ Public Class ModelsDialog
                       AddLabel(models, 24, y + 23, 492, 20, True, 9)
                       y += 56
                   End Sub
-        row(Lang.T("1. Ζουμ και λεπτομέρεια", "1. Zoom and detail"), "Noct Q V4 (Qwen-Image 2.1) · Lightning · Qwen3-VL", {"noct", "lightning", "qwenvae", "qwenllm", "qwenvision"})
+        Dim ram = MemoryInfo.Ram().Total / CDbl(1L << 30), short_ = model IsNot DrawModel.Standard AndAlso ram > 0 AndAlso ram < model.RamGb
+        row(Lang.T("1. Ζουμ και λεπτομέρεια", "1. Zoom and detail"), $"{model.Title} INT8 · Lightning, {model.Steps} " & Lang.T("βήματα", "steps") & If(short_, Lang.T($" · θέλει {model.RamGb} GB RAM", $" · needs {model.RamGb} GB of RAM"), ""), model.Files)
         row(Lang.T("2. Μεγέθυνση", "2. Enlarging"), Asset.ById(plan.Seed).Title, {plan.Seed, "seedvae"})
         Dim reused = LocalMindModels.Reused(everything), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
         Dim about As String, names = String.Join(" + ", reused.Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
@@ -64,7 +75,7 @@ Public Class ModelsDialog
 
     Public Shared Sub Open(owner As IWin32Window, gpu As GpuInfo, settings As AppSettings)
         Do
-            Using d As New ModelsDialog(gpu)
+            Using d As New ModelsDialog(gpu, settings)
                 If d.ShowDialog(owner) <> DialogResult.Retry Then Return
             End Using
             settings.LocalMindFolder = LocalMindModels.Folder

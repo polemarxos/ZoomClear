@@ -92,21 +92,35 @@ Public Class SdEngine
         Run(args.ToArray(), files.Last().Output, progress, ct)
     End Sub
 
-    ''' <summary>Redraws the picture with Noct Q V4 and its 4-step Lightning LoRA, exactly as LocalMind does.</summary>
-    Public Sub Redraw(input As String, output As String, w As Integer, h As Integer, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
-        Dim lora = Asset.ById("lightning").Target()
+    ''' <summary>Only for tests on PCs without a card: a smaller file in place of Qwen-Image Edit 2511.</summary>
+    Friend Shared Property TestEdit As String = ""
+
+    ''' <summary>What the engine is told for one redrawing: the settings of LocalMind, with the Lightning LoRA of the model.</summary>
+    Public Function DrawArgs(m As DrawModel, input As String, output As String, w As Integer, h As Integer, seed As Integer, ramGb As Double) As String()
+        Dim lora = Asset.ById(m.Lora).Target(), net = If(m.Id = "2511" AndAlso TestEdit <> "", TestEdit, Asset.ById(m.Net).Target())
         Dim args As New List(Of String) From {
-            "--diffusion-model", Asset.ById("noct").Target(), "--vae", Asset.ById("qwenvae").Target(),
-            "--llm", Asset.ById("qwenllm").Target(), "--llm_vision", Asset.ById("qwenvision").Target(),
+            "--diffusion-model", net, "--vae", Asset.ById(m.Vae).Target(),
+            "--llm", Asset.ById(m.Llm).Target(), "--llm_vision", Asset.ById(m.Vision).Target(),
             "--lora-model-dir", Path.GetDirectoryName(lora), "-p", Prompt.Text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
-            "--cfg-scale", "1", "--steps", "4", "--sampling-method", "euler", "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
-        ' up to 13.7 GB in all: parts wait in the memory of the PC until the card needs them
-        If OnGpu AndAlso VramGb < 23 Then args.Add("--offload-to-cpu")
+            "--cfg-scale", "1", "--steps", m.Steps.ToString(), "--sampling-method", "euler", "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
+        If m.FlowShift > 0 Then args.AddRange({"--flow-shift", m.FlowShift.ToString()})
+        ' parts wait in the memory of the PC until the card needs them
+        Dim whole = (Asset.ById(m.Net).Size + Asset.ById(m.Llm).Size) / CDbl(1L << 30)
+        If OnGpu AndAlso VramGb < whole + 11.6 Then
+            args.Add("--offload-to-cpu")
+            If ramGb > 0 AndAlso whole > ramGb * 0.6 Then args.Add("--mmap")
+        End If
         If Not OnGpu Then args.AddRange({"--params-backend", "disk"})
-        If VramGb < 15.5 OrElse CLng(w) * h > 1400000 Then args.Add("--vae-tiling")
+        If VramGb < 15.5 OrElse CLng(w) * h > 1400000 OrElse m.Id = "2511" Then args.Add("--vae-tiling")
         If Package = "sd-cuda" Then args.AddRange({"--attn-type", "off,diffusion=flash", "--max-vram", "-0.75"})
         args.AddRange({"--conditioning-cache-size", "0", "-o", output, "-v"})
-        Run(args.ToArray(), output, progress, ct)
+        Return args.ToArray()
+    End Function
+
+    ''' <summary>Redraws the picture with one of the Qwen-Image models.</summary>
+    Public Sub Redraw(m As DrawModel, input As String, output As String, w As Integer, h As Integer, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
+        Log.Write($"Drawing {w} x {h} with {m.Title} in {m.Steps} steps")
+        Run(DrawArgs(m, input, output, w, h, seed, MemoryInfo.Ram().Total / CDbl(1L << 30)), output, progress, ct)
     End Sub
 
     Friend Shared Function Quote(s As String) As String
@@ -233,7 +247,7 @@ Public Class SdEngine
 End Class
 
 ''' <summary>
-''' What Noct Q V4 is asked to do. Always the same, in English, and not shown in the window. Chosen by comparing several on the
+''' What the model is asked to do. Always the same, in English, and not shown in the window. Chosen by comparing several on the
 ''' same pictures: one that listed skin, faces and text made the model draw skin and letters on the fur of a cat.
 ''' </summary>
 Public Module Prompt

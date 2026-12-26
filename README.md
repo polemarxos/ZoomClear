@@ -37,7 +37,7 @@ Two AI models work one after the other:
 
 | Step | Model |
 | --- | --- |
-| 1. Zooms in and draws the detail | [Noct Q V4](https://huggingface.co/Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1) (Qwen-Image 2.1) with 4-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning) |
+| 1. Zooms in and draws the detail | [Qwen-Image 2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) with 4-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning), or [Qwen-Image Edit 2511](https://huggingface.co/cardamonnl/Qwen-Image-Edit-2511-int8-convrot) with 8-step [Lightning](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning) |
 | 2. Enlarges it to the final size | [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) |
 
 Gentle keeps a third of the photo as it is in the picture, strong uses all of the new detail.
@@ -48,11 +48,13 @@ Gentle keeps a third of the photo as it is in the picture, strong uses all of th
 
 ZoomClear looks at the memory of the graphics card and downloads what suits it.
 
-| Memory | Noct Q V4 | SeedVR2 | Download in all |
+| Memory | Qwen-Image 2.1 | SeedVR2 | Download in all |
 | --- | --- | --- | --- |
 | 12 GB and more | yes | 7B Sharp | about 22 GB |
 | 8 GB | yes | 3B | about 17 GB |
 | Less, or no card | yes, very slow | 3B | about 17 GB |
+
+Qwen-Image Edit 2511 is the second choice: larger and slower, about 28 GB to download, for PCs with about 30 GB of RAM or more.
 
 NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. The same goes for the SeedVR2 files and the engine of [PastTint](https://github.com/polemarxos/PastTint). Everything is stored in the `tools` folder next to the app. The bar at the bottom shows how much graphics memory and RAM is free.
 
@@ -65,6 +67,7 @@ Press **Phone**, scan the QR code, and use ZoomClear in the phone's browser: cho
 ZoomClear is MIT. It downloads the following from their own pages and does not contain them:
 
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT), SeedVR2 (Apache 2.0), Qwen3-VL (Apache 2.0)
-- **For non-commercial use only:** Noct Q V4 and Qwen-Image 2.1 (Qwen Research License)
+- Qwen-Image Edit 2511 and Qwen2.5-VL 7B (Apache 2.0)
+- **For non-commercial use only:** Qwen-Image 2.1 (Qwen Research License)
 
 Pictures are read and written with [Magick.NET](https://github.com/dlemstra/Magick.NET) (Apache 2.0); QR codes by [QRCoder](https://github.com/Shane32/QRCoder) (MIT).

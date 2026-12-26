@@ -8,3 +8,4 @@ Both come from the scikit-image sample pictures.
 - `eyes-*.png`, `fur-384.png`: parts of the cat for the prompt test. `invented.png`: what the redrawing model once made of `mid.png`
   (it wrote letters on the fur); a test checks that this is noticed.
   `redrawn.png` is a good case (made of `eyes-384.png`), which must be left alone.
+- `kingfisher.jpg`: [white-throated kingfisher](https://commons.wikimedia.org/wiki/File:White-throated_kingfisher,_Sultanpur.jpg), CC0, made small.

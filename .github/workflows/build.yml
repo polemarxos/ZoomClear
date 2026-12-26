@@ -122,15 +122,14 @@ jobs:
             SHA256SUMS.txt
             ZoomClear-Setup-*.exe
 
-  # Releases happen by themselves: when a push to main carries a <Version> that has no release yet,
-  # a release with that version is created. Pushes that keep the same version only build.
-  # A manual run (Actions > Build > Run workflow) or a v* tag also releases.
+  # A push to main only builds and tests. A release is made by hand: Actions > Build > Run workflow (on main),
+  # or by pushing a v* tag. It uses the <Version> in ZoomClear.vbproj, when that has no release yet.
   release:
     needs: build
     if: >-
       github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
-      (github.event_name != 'workflow_dispatch' || inputs.create_release)
+      (startsWith(github.ref, 'refs/tags/v') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.create_release))
     runs-on: ubuntu-latest
     permissions:
       contents: write          # needed to create the release
@@ -148,8 +147,6 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Everything up to creating the release runs on every push to main (a rehearsal), so a broken step shows up right away;
-      # only creating and publishing the release wait for a new version.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # the release text is this version's section of CHANGELOG.md (shown in the app's update window),

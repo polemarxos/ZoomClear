@@ -19,7 +19,7 @@ Public Class StepReport
     Public Property Fraction As Double
 End Class
 
-''' <summary>One spot of a photo: Noct Q V4 redraws it from closer up, then SeedVR2 enlarges that to the final size.</summary>
+''' <summary>One spot of a photo: the chosen Qwen-Image model redraws it from closer up, then SeedVR2 enlarges that to the final size.</summary>
 Public Class Cleaner
     Private ReadOnly _engine As SdEngine
 
@@ -27,10 +27,10 @@ Public Class Cleaner
         _engine = New SdEngine(gpu)
     End Sub
 
-    ''' <summary>The files every job needs: Noct Q V4 with its parts, and SeedVR2.</summary>
-    Public Shared Function Needs(gpu As GpuInfo) As String()
+    ''' <summary>The files a job needs: the model that draws with its parts, and SeedVR2.</summary>
+    Public Shared Function Needs(gpu As GpuInfo, Optional model As String = "") As String()
         Dim e As New SdEngine(gpu)
-        Return e.Assets().Concat({"noct", "lightning", "qwenvae", "qwenllm", "qwenvision", e.Plan.Seed, "seedvae"}).ToArray()
+        Return e.Assets().Concat(DrawModel.ById(model).Files).Concat({e.Plan.Seed, "seedvae"}).ToArray()
     End Function
 
     Public Function Run(photo As Pic, spot As Spot, options As CleanOptions, report As Action(Of StepReport), ct As CancellationToken) As CleanResult
@@ -60,10 +60,10 @@ Public Class Cleaner
             Dim plain = source.Resize(tw, th), done = plain
 
             If redraw_ Then
-                Dim t1 = Lang.T("Το Noct Q ζωγραφίζει τη λεπτομέρεια", "Noct Q draws the detail")
+                Dim t1 = Lang.T($"Το {DrawModel.ById(o.Model).Title} ζωγραφίζει τη λεπτομέρεια", $"{DrawModel.ById(o.Model).Title} draws the detail")
                 say(t1, 0.02)
                 Dim changed = 0.0
-                Dim drawn = Redraw(source, folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
+                Dim drawn = Redraw(source, DrawModel.ById(o.Model), folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
                 If drawn Is Nothing Then
                     notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το σημείο χωρίς τη λεπτομέρεια του AI.", "The AI changed what the photo shows, so the spot was kept without its detail."))
                 Else
@@ -79,7 +79,7 @@ Public Class Cleaner
 
             Dim cx = (spot.X - around.X) * scale, cy = (spot.Y - around.Y) * scale, cw = spot.W * scale, ch = spot.H * scale
             say(Lang.T("Έτοιμο", "Done"), 1)
-            Log.Write($"Spot {spot.W} x {spot.H}, {scale}x{If(redraw_, "", ", only enlarged")}: {clock.Elapsed.TotalSeconds:0.0} s")
+            Log.Write($"Spot {spot.W} x {spot.H}, {scale}x{If(redraw_, ", " & DrawModel.ById(o.Model).Title, ", only enlarged")}: {clock.Elapsed.TotalSeconds:0.0} s")
             Return New CleanResult With {.Picture = done.Crop(cx, cy, cw, ch), .Before = plain.Crop(cx, cy, cw, ch), .Spot = spot, .Scale = scale,
                 .Note = String.Join(" ", notes), .Seconds = clock.Elapsed.TotalSeconds}
         Finally
@@ -157,19 +157,19 @@ Public Class Cleaner
     Friend Shared Property TestPixels As Double
 
     ''' <summary>The size the model works at: about one megapixel (two on large cards), sides that divide by 32.</summary>
-    Public Shared Function DrawSize(w As Integer, h As Integer, vramGb As Double) As (W As Integer, H As Integer)
-        Dim most = If(TestPixels > 0, TestPixels, If(vramGb >= 15, 2100000.0, 1050000.0))
+    Public Shared Function DrawSize(w As Integer, h As Integer, vramGb As Double, Optional best As Double = 2100000) As (W As Integer, H As Integer)
+        Dim most = If(TestPixels > 0, TestPixels, If(vramGb >= 15, best, 1050000.0))
         Dim k = Math.Sqrt(Math.Clamp(CDbl(w) * h, Math.Min(1000000.0, most), most) / (CDbl(w) * h))
         Return (Math.Clamp(CInt(Math.Round(w * k / 32)) * 32, 256, 2560), Math.Clamp(CInt(Math.Round(h * k / 32)) * 32, 256, 2560))
     End Function
 
     ''' <summary>The redrawn picture at the size of the model; Nothing when it no longer shows the same thing.</summary>
-    Private Function Redraw(source As Pic, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
-        Dim size = DrawSize(source.W, source.H, _engine.VramGb)
+    Private Function Redraw(source As Pic, model As DrawModel, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
+        Dim size = DrawSize(source.W, source.H, _engine.VramGb, model.MostPixels)
         Dim i = Path.Combine(folder, "draw-in.png"), o = Path.Combine(folder, "draw-out.png")
         Dim input = source.Resize(size.W, size.H)
         ImageFiles.Save(input, i)
-        _engine.Redraw(i, o, size.W, size.H, 42, progress, ct)
+        _engine.Redraw(model, i, o, size.W, size.H, 42, progress, ct)
         Dim drawn = Fit(ImageFiles.Load(o), size.W, size.H)
         Dim place = Mixing.Locate(input, drawn), far = Mixing.ColorDistance(input, drawn)
         Log.Write($"Redrawn picture: likeness {place.Likeness:0.000}, colours {far:0.0}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")

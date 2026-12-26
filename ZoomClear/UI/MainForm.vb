@@ -14,6 +14,7 @@ Public Class MainForm
     Private ReadOnly _view As New Viewer
     Private ReadOnly _open As Btn, _paste As Btn, _phoneBtn As Btn, _update As Btn, _gear As Btn
     Private ReadOnly _scale As Segments, _strong As Segments, _which As Segments
+    Private ReadOnly _model As New Choice
     Private ReadOnly _go As Btn, _save As Btn, _copy As Btn, _put As Btn, _fit As Btn
     Private ReadOnly _labels As New List(Of (Label As Label, Above As Control))
     Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label
@@ -59,6 +60,10 @@ Public Class MainForm
         Dim o = settings.Options
         _scale = New Segments(("2", "2×"), ("4", "4×"), ("8", "8×")) With {.Value = o.Scale.ToString()}
         _strong = New Segments(("0", Lang.T("Ήπιο", "Gentle")), ("1", Lang.T("Δυνατό", "Strong"))) With {.Value = If(o.Strong, "1", "0")}
+        For Each m In DrawModel.All : _model.Add(m.Id, $"{m.Title} · {m.Steps} " & Lang.T("βήματα", "steps")) : Next
+        _model.Value = o.Model
+        _model.Height = Dip(36)
+        Head(Lang.T("Μοντέλο AI", "AI model"), _model)
         Head(Lang.T("Μεγέθυνση", "Enlarge"), _scale)
         Head(Lang.T("Καθάρισμα", "Cleaning"), _strong)
         _hint.UseMnemonic = False : _hint.ForeColor = If(Theme.Dark, Color.FromArgb(255, 201, 163), Color.FromArgb(160, 78, 20)) : _hint.Font = Theme.F(8.5F)
@@ -66,7 +71,7 @@ Public Class MainForm
         _save = New Btn(Lang.T("Αποθήκευση", "Save"), "export", Look.Primary)
         _copy = New Btn(Lang.T("Αντιγραφή", "Copy"), "copy")
         _put = New Btn(Lang.T("Βάλ' το στη φωτογραφία", "Put it into the photo"), "put")
-        _side.Controls.AddRange({_scale, _strong, _hint, _go, _save, _copy, _put, _job})
+        _side.Controls.AddRange({_model, _scale, _strong, _hint, _go, _save, _copy, _put, _job})
 
         _which = New Segments(("photo", Lang.T("Φωτογραφία", "Photo")), ("result", Lang.T("Αποτέλεσμα", "Result"))) With {.Value = "photo"}
         _status.UseMnemonic = False : _status.ForeColor = Theme.Dim_ : _status.Font = Theme.F(9) : _status.AutoEllipsis = True : _status.TextAlign = ContentAlignment.MiddleLeft
@@ -94,6 +99,7 @@ Public Class MainForm
         For Each c In {_scale, _strong}
             AddHandler c.Changed, Sub() Remember()
         Next
+        AddHandler _model.Changed, Sub() Remember()
         AddHandler _phone.Used, AddressOf PhoneUsed
         AddHandler _clock.Tick, Async Sub() Await ReadMemory()
         _clock.Start()
@@ -123,6 +129,7 @@ Public Class MainForm
             _set.ModelsAsked = True
             _set.Save()
             ModelsDialog.Open(Me, gpu_, _set)
+            _model.Value = _set.Options.Model
         End If
         If _set.PhoneAtStart AndAlso Not _phone.IsRunning Then
             Try
@@ -188,6 +195,7 @@ Public Class MainForm
                         c.Bounds = New Rectangle(m, y, cw, c.Height)
                         y += c.Height + Dip(gap)
                     End Sub
+        place(_model, 14)
         place(_scale, 14)
         place(_strong, 12)
         ' the buttons sit at the bottom
@@ -265,6 +273,7 @@ Public Class MainForm
         Dim o = _set.Options
         o.Scale = Integer.Parse(_scale.Value)
         o.Strong = _strong.Value = "1"
+        o.Model = _model.Value
         _view.ScaleShown = o.Scale
         _view.Invalidate()
         _set.Save()
@@ -383,7 +392,7 @@ Public Class MainForm
     Friend Async Function CleanAsync(ask As Boolean) As Task(Of Boolean)
         If _photo Is Nothing OrElse _stop IsNot Nothing OrElse Not _view.Spot.Usable Then Return False
         Dim o = _set.Options.Copy(), s = _view.Spot, gpu_ = Gpu.Choose(_set.Device)
-        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
+        If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_, o.Model), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
         _stop = New CancellationTokenSource
         _job.Title = Lang.T("Ξεκινάει…", "Starting…") : _job.Detail = $"{s.W} × {s.H} · {o.Scale}×" : _job.Fraction = 0
         Switch_(False)
@@ -517,7 +526,10 @@ Public Class MainForm
     Private Sub ShowSettings()
         If _stop IsNot Nothing Then Return
         Using d As New SettingsDialog(_set)
-            If d.ShowDialog(Me) <> DialogResult.OK Then Return
+            Dim done = d.ShowDialog(Me)
+            ' the window with the models can change this one
+            _model.Value = _set.Options.Model
+            If done <> DialogResult.OK Then Return
             If d.Apply() Then
                 Rebuild = True
                 Close()
