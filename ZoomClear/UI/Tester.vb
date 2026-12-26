@@ -85,6 +85,20 @@ Public Module Tester
                      End Function).GetAwaiter().GetResult()
             ImageFiles.Save(r.Before, Path.Combine(_out, stem & "-before.png")) : ImageFiles.Save(r.Picture, Path.Combine(_out, stem & "-after.png"))
             Say(o.Draw = opts(1) AndAlso Mixing.Locate(r.Before, r.Picture).Likeness > 0.86, $"{stem}: {r.Seconds:0} s {r.Note}")
+            ' the same in the window, for the web page
+            For Each greek_ In {True, False}
+                Lang.Greek = greek_ : Theme.Dark = greek_
+                Dim look = stem & If(greek_, "-dark-el", "-light-en"), settings As New AppSettings With {.WindowW = Dip(1320), .WindowH = Dip(840), .Device = "cpu", .PhoneKey = "ABCD2345"}
+                settings.Options.Scale = n(4) : settings.Options.Draw = opts(1)
+                Using f As New MainForm(settings, Program.MakePhone(settings))
+                    f.Show()
+                    Finish(f.OpenAsync(photo), 30)
+                    f.TestSpot(New Spot(n(0), n(1), n(2), n(3)))
+                    Shot(f, look & "-spot")
+                    f.TestShow(r)
+                    Shot(f, look & "-result")
+                End Using
+            Next
         Catch ex As Exception
             Say(False, ex.ToString())
         End Try

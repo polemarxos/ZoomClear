@@ -648,6 +648,13 @@ Public Class MainForm
         Switch_(True)
         Refresh_()
     End Sub
+    Friend Sub TestShow(r As CleanResult)
+        _result = r
+        Switch_(True)
+        Say($"{r.Picture.W} × {r.Picture.H}")
+        Refresh_()
+    End Sub
+
     Friend Sub TestLora()
         ListLoras()
     End Sub
