@@ -114,7 +114,8 @@ Public Class ModelTests
 
     <Fact>
     Public Sub Loras_are_listed_for_the_model_they_fit()
-        Dim dir = Paths.NewTemp(), folder = Path.Combine(dir, "Models", "Loras")
+        ' on the drive of the app: from another one the files are copied, which the self-test tries with real ones
+        Dim dir = Path.Combine(Paths.BaseDir, "lora-" & Guid.NewGuid().ToString("N")), folder = Path.Combine(dir, "Models", "Loras")
         Dim layer = Function(name As String, width As Integer) $"{{""{name}"":{{""dtype"":""F16"",""shape"":[16,{width}],""data_offsets"":[0,32]}}}}"
         Try
             WriteLora(Path.Combine(folder, "Fine fur.safetensors"), layer("diffusion_model.transformer_blocks.0.attn.to_k.lora_A.weight", 3072))
