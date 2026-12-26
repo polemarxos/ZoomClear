@@ -151,8 +151,8 @@ Public Class MainForm
         End Try
         ' the model can have changed again in the meantime
         If found Is Nothing OrElse IsDisposed OrElse id <> DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id Then Return
-        _uses.Text = If(net.Owner = "", Lang.T("Δεν έχει κατέβει: ", "Not downloaded: "), net.Owner & ": ") & net.File
-        _tip.SetToolTip(_uses, If(net.Owner = "", "", full))
+        _uses.Text = If(net.Owner = "", Lang.T("Δεν έχει κατέβει: ", "Not downloaded: "), net.Owner & ": ") & Path.GetFileNameWithoutExtension(net.File)
+        _tip.SetToolTip(_uses, If(net.Owner = "", net.File, full))
         _lora.Clear()
         _lora.Add("", NoLora)
         For Each l In found : _lora.Add(l.File, l.Title & " · " & LocalMindModels.OwnerOf(l.File)) : Next

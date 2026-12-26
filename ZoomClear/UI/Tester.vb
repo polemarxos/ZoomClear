@@ -269,6 +269,14 @@ Public Module Tester
                 Say(f.TestLoraNames.Count = 2, "LoRAs in the list: " & String.Join(" | ", f.TestLoraNames))
                 Shot(f, tag & "-6-lora")
                 Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("qwen")) = "", "models of LocalMind found in another folder")
+                ' an own copy of a file that LocalMind has: a real download of 64 MB
+                Dim twice = Asset.ById("lightning")
+                If _short AndAlso Not twice.HasOwn() Then
+                    Dim first = twice.Source().Owner
+                    Task.Run(Function() Downloader.EnsureAsync({"lightning"}, Nothing, CancellationToken.None, True)).GetAwaiter().GetResult()
+                    Say(first = "LocalMind" AndAlso twice.HasOwn() AndAlso twice.Source().Owner = "ZoomClear", $"own copy downloaded although {first} has it: {twice.Target()}")
+                    File.Delete(twice.Target())
+                End If
                 LocalMindEngineWorks(photos, gpu_)
                 ' a pretended PastTint next to ZoomClear's folder, found without being chosen
                 Dim tint = Path.Combine(Directory.GetParent(Paths.BaseDir).FullName, "PastTint"), models = Path.Combine(tint, "tools", "models")
