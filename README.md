@@ -54,7 +54,7 @@ ZoomClear looks at the memory of the graphics card and downloads what suits it.
 | 8 GB | yes | 3B | about 17 GB |
 | Less, or no card | yes, very slow | 3B | about 17 GB |
 
-Qwen-Image Edit 2511 is the second choice: larger and slower, about 28 GB to download, for PCs with about 30 GB of RAM or more.
+Qwen-Image Edit 2511 is the second choice: larger and slower, about 34 GB with SeedVR2 7B, for PCs with about 30 GB of RAM or more.
 
 NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. The same goes for the SeedVR2 files and the engine of [PastTint](https://github.com/polemarxos/PastTint). Everything is stored in the `tools` folder next to the app. The bar at the bottom shows how much graphics memory and RAM is free.
 
