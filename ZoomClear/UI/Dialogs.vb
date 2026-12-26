@@ -112,14 +112,16 @@ Public Class DownloadDialog
     Private ReadOnly _cts As New CancellationTokenSource
     Private ReadOnly _title As Label, _detail As Label
     Private ReadOnly _missing As List(Of Asset)
+    Private ReadOnly _own As Boolean
     Private _fraction As Double
     Private _running As Boolean
     Public Property Failure As Exception
 
-    Public Sub New(ids As String())
+    Public Sub New(ids As String(), Optional own As Boolean = False)
         MyBase.New(Lang.T("Λήψη αρχείων", "Downloading files"), 480, 210)
         _ids = ids
-        _missing = Asset.Missing(ids)
+        _own = own
+        _missing = Asset.Missing(ids, own)
         _title = AddLabel(Lang.T("Σύνδεση…", "Connecting…"), 24, 22, 432, 26, False, 11, True)
         _detail = AddLabel("", 24, 50, 432, 22, True)
         AddLabel(Lang.T("Αποθηκεύονται στον φάκελο tools, δίπλα στην εφαρμογή. Γίνεται μία φορά.", "They are saved in the tools folder next to the app. This happens once."), 24, 104, 432, 40, True, 9)
@@ -142,7 +144,7 @@ Public Class DownloadDialog
         Dim ok = False
         Try
             Dim report As New Progress(Of DownloadProgress)(AddressOf Update_)
-            Await Task.Run(Function() Downloader.EnsureAsync(_ids, Sub(p) DirectCast(report, IProgress(Of DownloadProgress)).Report(p), _cts.Token))
+            Await Task.Run(Function() Downloader.EnsureAsync(_ids, Sub(p) DirectCast(report, IProgress(Of DownloadProgress)).Report(p), _cts.Token, _own))
             ok = True
         Catch ex As OperationCanceledException
         Catch ex As Exception

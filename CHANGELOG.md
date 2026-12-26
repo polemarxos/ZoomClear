@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- Nothing about AI models happens when ZoomClear starts: no question and no search on the disks. It looks for them when a photo is opened, or when you open the models or the settings.
+- The real file name of the model that will be used is shown under the choice of model, with the app it comes from. The models window shows it for every file.
+- You can download a copy for ZoomClear even when LocalMind or PastTint already has the file, one by one or all together.
+
 ## 1.1.1
 
 - A window at the start lists the files that ZoomClear downloaded and no longer needs, with their sizes. You choose which ones to delete; nothing is deleted without asking. Later you find it in Settings > Old files.

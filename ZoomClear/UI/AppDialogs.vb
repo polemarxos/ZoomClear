@@ -1,3 +1,4 @@
+Imports System.Threading.Tasks
 Imports System.Drawing
 Imports System.IO
 Imports System.Windows.Forms
@@ -55,7 +56,7 @@ Public Class OldFilesDialog
 
     ''' <summary>Shows the list and deletes what is ticked. atStart: only when there is something that this version never uses, and not again for files the user kept.</summary>
     Public Shared Sub Open(owner As IWin32Window, settings As AppSettings, gpu As GpuInfo, atStart As Boolean)
-        Dim items = Retired.Find(Cleaner.Needs(gpu, settings.Options.Draw))
+        Dim items = Retired.Find(Retired.Needed(gpu, settings.Options.Draw))
         Dim names = Function() String.Join("|", Retired.Find({}).Where(Function(i) i.Retired).Select(Function(i) i.Title))
         If items.Count = 0 OrElse (atStart AndAlso (names() = "" OrElse names() = settings.OldFilesKept)) Then Return
         Using d As New OldFilesDialog(items)
@@ -77,46 +78,52 @@ Public Class ModelsDialog
     Inherits DialogBase
 
     Public Sub New(gpu As GpuInfo, settings As AppSettings)
-        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 540, 432)
+        MyBase.New(Lang.T("Μοντέλα AI", "AI models"), 620, 612)
         Dim plan = ModelPlan.ForCard(gpu), model = DrawModel.Choose(settings.Options.Draw, gpu), everything = Cleaner.Needs(gpu, settings.Options.Draw)
-        AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 492, 28, False, 12, True)
-        AddLabel(If(plan.Slow, Lang.T("Με λιγότερο από 8 GB μνήμη γραφικών δουλεύει, αλλά πολύ αργά: από πολλά λεπτά μέχρι πάνω από μία ώρα για κάθε σημείο.", "With less than 8 GB of graphics memory it works, but very slowly: from many minutes to more than an hour for each spot."), Lang.T("Το ZoomClear χρησιμοποιεί δύο μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear uses two AI models. They are downloaded once; after that everything runs on your PC.")), 24, 50, 492, 44, True)
+        AddLabel(If(gpu Is Nothing, Lang.T("Δεν βρέθηκε κατάλληλη κάρτα γραφικών", "No suitable graphics card was found"), $"{gpu.Name} · {gpu.VramGb:0.#} GB"), 24, 20, 572, 28, False, 12, True)
+        AddLabel(If(plan.Slow, Lang.T("Με λιγότερο από 8 GB μνήμη γραφικών δουλεύει, αλλά πολύ αργά: από πολλά λεπτά μέχρι πάνω από μία ώρα για κάθε σημείο.", "With less than 8 GB of graphics memory it works, but very slowly: from many minutes to more than an hour for each spot."), Lang.T("Το ZoomClear χρησιμοποιεί δύο μοντέλα AI. Κατεβαίνουν μία φορά και μετά όλα γίνονται στον υπολογιστή σου.", "ZoomClear uses two AI models. They are downloaded once; after that everything runs on your PC.")), 24, 50, 572, 44, True)
         Dim choose As New Choice
         choose.Add("auto", Lang.T("Αυτόματα για την κάρτα σου: ", "Automatic for your card: ") & DrawModel.Choose("auto", gpu).Title)
         For Each m In DrawModel.All : choose.Add(m.Id, m.Title) : Next
         choose.Value = settings.Options.Draw
-        choose.Bounds = New Rectangle(Dip(24), Dip(102), Dip(492), Dip(36))
+        choose.Bounds = New Rectangle(Dip(24), Dip(102), Dip(572), Dip(36))
         AddHandler choose.Changed, Sub()
                                        settings.Options.Draw = choose.Value
                                        settings.Save()
                                        DialogResult = DialogResult.Retry
                                    End Sub
         Body.Controls.Add(choose)
-        Dim y = 152
-        Dim row = Sub(name As String, models As String, ids As String())
-                      Dim left = Asset.Missing(ids).Sum(Function(a) a.Size), from = String.Join(", ", LocalMindModels.Reused(ids).Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
-                      AddLabel(name, 24, y, 290, 22, False, 10, True)
-                      Dim size = AddLabel(If(ids.Length = 0, "", If(from <> "", from & " · ", "") & If(left = 0, Lang.T("έτοιμο", "ready"), Fmt.Bytes(left))), 320, y, 196, 22, True)
-                      size.TextAlign = ContentAlignment.TopRight
-                      AddLabel(models, 24, y + 23, 492, 20, True, 9)
-                      y += 56
-                  End Sub
-        Dim ram = MemoryInfo.Ram().Total / CDbl(1L << 30), short_ = ram > 0 AndAlso ram < model.RamGb - 1
-        row(Lang.T("1. Ζουμ και λεπτομέρεια", "1. Zoom and detail"), $"{model.Title} INT8 · Lightning, {model.Steps} " & Lang.T("βήματα", "steps") & If(short_, Lang.T($" · θέλει {model.RamGb} GB RAM", $" · needs {model.RamGb} GB of RAM"), ""), model.Files)
-        row(Lang.T("2. Μεγέθυνση", "2. Enlarging"), Asset.ById(plan.Seed).Title, {plan.Seed, "seedvae"})
+        Dim y = 150, tip As New ToolTip
+        For Each id In Retired.Needed(gpu, settings.Options.Draw)
+            Dim a = Asset.ById(id), from = a.Source()
+            AddLabel($"{a.Title} · {Fmt.Bytes(a.Size)} · " & If(from.Owner = "", Lang.T("δεν έχει κατέβει", "not downloaded"), Lang.T("από ", "from ") & from.Owner), 24, y, 432, 20, False, 9, True).AutoEllipsis = True
+            Dim name = AddLabel(from.File, 24, y + 20, 432, 18, True, 8.5F)
+            name.AutoEllipsis = True
+            tip.SetToolTip(name, If(from.Owner = "", a.Url, a.Target()))
+            If from.Owner <> "ZoomClear" Then
+                Dim get_ As New Btn(Lang.T("Λήψη", "Download"), "export") With {.Height = Dip(32)}
+                get_.Location = New Point(Dip(596) - get_.Width, Dip(y + 3))
+                tip.SetToolTip(get_, If(from.Owner = "", "", Lang.T("Κατεβάζει δικό του αντίγραφο στο ZoomClear", "Downloads ZoomClear's own copy")))
+                AddHandler get_.Click, Sub() Fetch({id}, True, DialogResult.Retry)
+                Body.Controls.Add(get_)
+            End If
+            y += 43
+        Next
+        Dim ram = MemoryInfo.Ram().Total / CDbl(1L << 30)
         Dim reused = LocalMindModels.Reused(everything), roots = LocalMindModels.Roots(), engine = New SdEngine(gpu).Shared_
         Dim about As String, names = String.Join(" + ", reused.Select(Function(a) LocalMindModels.OwnerOf(a.Target())).Distinct())
         If reused.Count > 0 Then
-            about = Lang.T($"Από το {names}: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Δεν κατεβαίνουν ξανά.", $"From {names}: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are not downloaded again.")
+            about = Lang.T($"Από το {names}: {reused.Count} αρχεία, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. Χρησιμοποιούνται από εκεί. Η «Λήψη» φτιάχνει αντίγραφο για το ZoomClear.", $"From {names}: {reused.Count} files, {Fmt.Bytes(reused.Sum(Function(a) a.Size))}. They are used from there. ""Download"" makes a copy for ZoomClear.")
         ElseIf roots.Count > 0 Then
             about = Lang.T("Δεν χρησιμοποιείται κανένα μοντέλο από άλλη εφαρμογή. Έψαξα εδώ: ", "No model of another app is used. Searched: ") & String.Join(", ", roots.Take(2))
         Else
             about = Lang.T("Αν έχεις το LocalMind ή το PastTint, διάλεξε τον φάκελό του για να μην κατέβουν ξανά όσα έχει.", "If you have LocalMind or PastTint, choose its folder so that its models are not downloaded again.")
         End If
+        If ram > 0 AndAlso ram < model.RamGb - 1 Then about = Lang.T($"Το {model.Title} θέλει {model.RamGb} GB RAM. ", $"{model.Title} needs {model.RamGb} GB of RAM. ") & about
         If engine IsNot Nothing Then about = Lang.T($"Μηχανή AI από το LocalMind: {engine.Title}. ", $"AI engine from LocalMind: {engine.Title}. ") & about
         If New SdEngine(gpu).BorrowedFolder() <> "" AndAlso engine Is Nothing Then about = Lang.T("Μηχανή AI από το PastTint. ", "AI engine from PastTint. ") & about
         Dim pick As New Btn(Lang.T("Φάκελος", "Folder"), "folder")
-        pick.Location = New Point(Dip(516) - pick.Width, Dip(y + 6))
+        pick.Location = New Point(Dip(596) - pick.Width, Dip(y + 8))
         AddHandler pick.Click, Sub()
                                    Dim f = AskFolder(Me)
                                    If f = "" Then Return
@@ -124,16 +131,22 @@ Public Class ModelsDialog
                                    DialogResult = DialogResult.Retry
                                End Sub
         Body.Controls.Add(pick)
-        AddLabel(about, 24, y + 4, 370, 62, True, 9).AutoEllipsis = True
+        AddLabel(about, 24, y + 6, 440, 72, True, 9).AutoEllipsis = True
         Dim total = Asset.Missing(everything).Sum(Function(a) a.Size)
         If total > 0 Then
             Dim all = AddButton(Lang.T("Κατέβασέ τα όλα", "Download all") & $" ({Fmt.Bytes(total)})", Look.Primary, DialogResult.None)
-            AddHandler all.Click, Sub() Fetch(everything)
+            AddHandler all.Click, Sub() Fetch(everything, False, DialogResult.OK)
+        End If
+        If reused.Count > 0 Then
+            Dim copy_ = AddButton(Lang.T("Αντίγραφα όλων", "Copy of all") & $" ({Fmt.Bytes(reused.Sum(Function(a) a.Size))})", Look.Normal, DialogResult.None)
+            tip.SetToolTip(copy_, Lang.T($"Κατεβάζει και όσα έχει το {names}", $"Downloads what {names} has too"))
+            AddHandler copy_.Click, Sub() Fetch(reused.Select(Function(a) a.Id).ToArray(), True, DialogResult.Retry)
         End If
         AddButton(If(total > 0, Lang.T("Αργότερα", "Later"), "OK"), Look.Normal, DialogResult.Cancel)
     End Sub
 
     Public Shared Sub Open(owner As IWin32Window, gpu As GpuInfo, settings As AppSettings)
+        Cursor.Current = Cursors.WaitCursor
         Do
             Using d As New ModelsDialog(gpu, settings)
                 If d.ShowDialog(owner) <> DialogResult.Retry Then Return
@@ -155,10 +168,10 @@ Public Class ModelsDialog
         Return ""
     End Function
 
-    Private Sub Fetch(ids As String())
-        Using d As New DownloadDialog(ids)
+    Private Sub Fetch(ids As String(), own As Boolean, after As DialogResult)
+        Using d As New DownloadDialog(ids, own)
             If d.ShowDialog(Me) = DialogResult.OK Then
-                DialogResult = DialogResult.OK
+                DialogResult = after
             ElseIf d.Failure IsNot Nothing Then
                 MsgDialog.Fail(Me, Lang.T("Η λήψη δεν ολοκληρώθηκε", "The download did not finish"), d.Failure.Message)
             End If
@@ -334,11 +347,11 @@ Public Class SettingsDialog
         tip.SetToolTip(log_, Lang.T("Αρχείο καταγραφής", "Log file"))
         Body.Controls.AddRange({models, open_, log_})
         AddLabel("ZoomClear " & Updater.Current().ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 358, 380, 22, True, 9)
-        Dim old As New Btn(Lang.T("Παλιά αρχεία", "Old files"), "folder") With {.Top = Dip(350), .Visible = Retired.Find(Cleaner.Needs(Gpu.Choose(settings.Device), settings.Options.Draw)).Count > 0}
+        Dim old As New Btn(Lang.T("Παλιά αρχεία", "Old files"), "folder") With {.Top = Dip(350), .Visible = Retired.Find(Retired.Needed(Gpu.Choose(settings.Device), settings.Options.Draw)).Count > 0}
         old.Left = Dip(556) - old.Width
         AddHandler old.Click, Sub()
                                   OldFilesDialog.Open(Me, _set, Gpu.Choose(_set.Device), False)
-                                  old.Visible = Retired.Find(Cleaner.Needs(Gpu.Choose(_set.Device), _set.Options.Draw)).Count > 0
+                                  old.Visible = Retired.Find(Retired.Needed(Gpu.Choose(_set.Device), _set.Options.Draw)).Count > 0
                                   used_.Text = Fmt.Bytes(Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length))
                               End Sub
         Body.Controls.Add(old)
@@ -352,8 +365,11 @@ Public Class SettingsDialog
         Body.Controls.Add(c)
     End Sub
 
-    Private Sub ShowMind()
-        Dim r = If(_folder <> "", LocalMindModels.RootsOf(_folder), LocalMindModels.Roots())
+    Private Async Sub ShowMind()
+        Dim folder = _folder
+        _mind.Text = Lang.T("Ψάχνω…", "Searching…")
+        Dim r = Await Task.Run(Function() If(folder <> "", LocalMindModels.RootsOf(folder), LocalMindModels.Roots()))
+        If IsDisposed OrElse folder <> _folder Then Return
         _mind.Text = If(r.Count > 0, String.Join(" · ", r), Lang.T("Δεν βρέθηκαν", "Not found"))
     End Sub
 

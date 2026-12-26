@@ -136,6 +136,24 @@ Public Module Tester
         File.Delete(keep)
     End Sub
 
+    ''' <summary>Starts the app as a user does: without a photo it must not look for models, with one it must.</summary>
+    Private Sub StartLooksForNothing(photo As String)
+        For Each file_ In {"", photo}
+            Dim before = File.ReadAllLines(Log.FilePath).Length, ran = False
+            Dim start As New ProcessStartInfo(Environment.ProcessPath) With {.UseShellExecute = False}
+            If file_ <> "" Then start.ArgumentList.Add(file_)
+            Using p = Process.Start(start)
+                Wait(9000)
+                ran = Not p.HasExited
+                If ran Then p.Kill()
+                p.WaitForExit(5000)
+            End Using
+            Dim lines = File.ReadAllLines(Log.FilePath).Skip(before).ToArray()
+            Dim looked = lines.Any(Function(l) l.Contains("LocalMind and PastTint:") OrElse l.Contains("Looked for models"))
+            Say(ran AndAlso lines.Any(Function(l) l.Contains("  ZoomClear ")) AndAlso looked = (file_ <> ""), $"normal start {If(file_ = "", "without", "with")} a photo: {If(looked, "looked for models", "nothing about models")}")
+        Next
+    End Sub
+
     Private Function TestOld(n As Integer) As List(Of OldFile)
         Return {("Noct Q V4", "NoctQ_V4_int8_convrot.safetensors", 7256784368L, True), ("CodeFormer", "codeformer.onnx", 376951650L, True), ("Qwen3-VL 8B", "Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5027784800L, False), ("4xNomos8kSC", "4xNomos8kSC.safetensors", 33467822L, True), ("YuNet", "yunet.onnx", 232589L, True),
             ("Qwen-Image 2.1 Q4", "qwen_image_2.1-Q4_0.gguf", 4197494816L, True), ("Qwen-Image 2.1 VAE", "qwen_image_2.1_vae_bf16.safetensors", 675509688L, False), ("Qwen3-VL vision", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", 752289728L, False), ("Qwen-Image 2.1 Lightning", "qwen-image-2.1-lightning-4step.safetensors", 67144280L, False)}.
@@ -247,6 +265,7 @@ Public Module Tester
                 File.WriteAllBytes(Path.Combine(_out, "store", "Loras", "Fine fur.safetensors"), BitConverter.GetBytes(CLng(head.Length)).Concat(head).Concat(New Byte(8191) {}).ToArray())
                 f.TestLora()
                 Wait(1500)
+                Say(f.TestUses <> "", "the model that is used: " & f.TestUses)
                 Say(f.TestLoraNames.Count = 2, "LoRAs in the list: " & String.Join(" | ", f.TestLoraNames))
                 Shot(f, tag & "-6-lora")
                 Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("qwen")) = "", "models of LocalMind found in another folder")
@@ -258,6 +277,7 @@ Public Module Tester
                     Using s = File.Create(Path.Combine(models, "seedvr2_7b_sharp_int8_convrot.safetensors")) : s.SetLength(Asset.ById("seed7b").Size) : End Using
                     LocalMindModels.Search()
                     Say(LocalMindModels.Reused({"seed7b"}).Count = 1 AndAlso LocalMindModels.OwnerOf(Asset.ById("seed7b").Target()) = "PastTint", "SeedVR2 of PastTint found: " & Asset.ById("seed7b").Target())
+                    StartLooksForNothing(Path.Combine(photos, "cat.jpg"))
                 End If
             Else
                 Directory.Delete(Path.Combine(Directory.GetParent(Paths.BaseDir).FullName, "PastTint"), True)

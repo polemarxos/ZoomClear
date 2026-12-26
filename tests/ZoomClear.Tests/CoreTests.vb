@@ -207,6 +207,20 @@ Public Class ModelTests
                 Assert.Equal(f, LocalMindModels.Find(a))
             Next
             Assert.Equal({"lightning"}, LocalMindModels.Reused({"lightning", "qwen", "seedvae"}).Select(Function(x) x.Id))
+            ' the name that LocalMind gave it is shown, and an own copy can still be downloaded
+            Assert.Equal(("x.safetensors", "LocalMind"), a.Source())
+            Assert.Empty(Asset.Missing({"lightning"}))
+            Assert.Equal({"lightning"}, Asset.Missing({"lightning"}, True).Select(Function(x) x.Id))
+            Dim own = Path.Combine(Paths.Tools, "models", a.FileName)
+            Directory.CreateDirectory(Path.GetDirectoryName(own))
+            Using s = File.Create(own) : s.SetLength(a.Size) : End Using
+            Try
+                Assert.Equal((a.FileName, "ZoomClear"), a.Source())
+                Assert.Equal(own, a.Target())
+                Assert.Empty(Asset.Missing({"lightning"}, True))
+            Finally
+                File.Delete(own)
+            End Try
         Finally
             LocalMindModels.Folder = ""
             Directory.Delete(dir, True)

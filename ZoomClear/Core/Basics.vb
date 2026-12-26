@@ -97,8 +97,6 @@ Public Class AppSettings
     Public Property PhonePort As Integer = 8093
     Public Property PhoneKey As String = ""
     Public Property PhoneAtStart As Boolean = False
-    ''' <summary>The question about the models was answered once.</summary>
-    Public Property ModelsAsked As Boolean = False
     ''' <summary>The old files that the user chose to keep: ZoomClear does not ask about them again at the start.</summary>
     Public Property OldFilesKept As String = ""
     Public Property WindowW As Integer = 0

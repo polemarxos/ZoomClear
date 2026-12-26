@@ -17,7 +17,8 @@ Public Class MainForm
     Private ReadOnly _model As New Choice, _lora As New Choice
     Private ReadOnly _go As Btn, _save As Btn, _copy As Btn, _put As Btn, _fit As Btn
     Private ReadOnly _labels As New List(Of (Label As Label, Above As Control))
-    Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label
+    Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label, _uses As New Label
+    Private ReadOnly _tip As New ToolTip
     Private ReadOnly _clock As New System.Windows.Forms.Timer With {.Interval = 1500}
     Private _reading As Boolean
     Private ReadOnly _job As New JobCard With {.Visible = False}
@@ -66,7 +67,10 @@ Public Class MainForm
         _model.Height = Dip(36)
         Head(Lang.T("Μοντέλο AI", "AI model"), _model)
         _lora.Height = Dip(36)
-        _lora.Add("", NoLora) : _lora.Value = ""
+        _lora.Add("", NoLora)
+        If o.Lora <> "" Then _lora.Add(o.Lora, Path.GetFileNameWithoutExtension(o.Lora))
+        _lora.Value = o.Lora
+        _uses.UseMnemonic = False : _uses.ForeColor = Theme.Dim_ : _uses.Font = Theme.F(8.5F) : _uses.AutoEllipsis = True
         Head(Lang.T("LoRA από LocalMind και PastTint", "LoRA from LocalMind and PastTint"), _lora)
         Head(Lang.T("Μεγέθυνση", "Enlarge"), _scale)
         Head(Lang.T("Καθάρισμα", "Cleaning"), _strong)
@@ -75,7 +79,7 @@ Public Class MainForm
         _save = New Btn(Lang.T("Αποθήκευση", "Save"), "export", Look.Primary)
         _copy = New Btn(Lang.T("Αντιγραφή", "Copy"), "copy")
         _put = New Btn(Lang.T("Βάλ' το στη φωτογραφία", "Put it into the photo"), "put")
-        _side.Controls.AddRange({_model, _lora, _scale, _strong, _hint, _go, _save, _copy, _put, _job})
+        _side.Controls.AddRange({_model, _uses, _lora, _scale, _strong, _hint, _go, _save, _copy, _put, _job})
 
         _which = New Segments(("photo", Lang.T("Φωτογραφία", "Photo")), ("result", Lang.T("Αποτέλεσμα", "Result"))) With {.Value = "photo"}
         _status.UseMnemonic = False : _status.ForeColor = Theme.Dim_ : _status.Font = Theme.F(9) : _status.AutoEllipsis = True : _status.TextAlign = ContentAlignment.MiddleLeft
@@ -111,6 +115,8 @@ Public Class MainForm
                                       _set.Options.Lora = _lora.Value
                                       _set.Save()
                                   End Sub
+        ' the lists are filled when someone wants them, not at the start
+        AddHandler _lora.MouseEnter, Sub() If Not _listed Then ListLoras()
         AddHandler _phone.Used, AddressOf PhoneUsed
         AddHandler _clock.Tick, Async Sub() Await ReadMemory()
         _clock.Start()
@@ -127,16 +133,26 @@ Public Class MainForm
         End Get
     End Property
 
-    ''' <summary>Fills the list with the LoRAs that fit the chosen model.</summary>
+    Private _listed As Boolean
+
+    ''' <summary>Fills the list with the LoRAs that fit the chosen model, and shows the real name of the model's file.</summary>
     Friend Async Sub ListLoras()
-        Dim id = DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id, found As List(Of ExtraLora) = Nothing
+        _listed = True
+        Dim id = DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id, found As List(Of ExtraLora) = Nothing, net As (File As String, Owner As String) = ("", ""), full = ""
         Try
-            found = Await Task.Run(Function() Loras.ForModel(id))
+            Await Task.Run(Sub()
+                               Dim a = Asset.ById(DrawModel.Choose(id, 0).Net)
+                               net = a.Source()
+                               full = a.Target()
+                               found = Loras.ForModel(id)
+                           End Sub)
         Catch ex As Exception
             Log.Write("Could not list the LoRAs", ex)
         End Try
         ' the model can have changed again in the meantime
         If found Is Nothing OrElse IsDisposed OrElse id <> DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id Then Return
+        _uses.Text = If(net.Owner = "", Lang.T("Δεν έχει κατέβει: ", "Not downloaded: "), net.Owner & ": ") & net.File
+        _tip.SetToolTip(_uses, If(net.Owner = "", "", full))
         _lora.Clear()
         _lora.Add("", NoLora)
         For Each l In found : _lora.Add(l.File, l.Title & " · " & LocalMindModels.OwnerOf(l.File)) : Next
@@ -161,16 +177,8 @@ Public Class MainForm
     Protected Overrides Async Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
         If Program.SelfTest IsNot Nothing Then Return
-        ListLoras()
         Dim gpu_ = Gpu.Choose(_set.Device)
         OldFilesDialog.Open(Me, _set, gpu_, True)
-        If Not _set.ModelsAsked Then
-            _set.ModelsAsked = True
-            _set.Save()
-            ModelsDialog.Open(Me, gpu_, _set)
-            _model.Value = _set.Options.Draw
-            ListLoras()
-        End If
         If _set.PhoneAtStart AndAlso Not _phone.IsRunning Then
             Try
                 Await _phone.StartAsync(_set.PhonePort, _set.PhoneKey)
@@ -235,7 +243,9 @@ Public Class MainForm
                         c.Bounds = New Rectangle(m, y, cw, c.Height)
                         y += c.Height + Dip(gap)
                     End Sub
-        place(_model, 10)
+        place(_model, 4)
+        _uses.Bounds = New Rectangle(m, y, cw, Dip(18))
+        y += Dip(24)
         place(_lora, 14)
         place(_scale, 14)
         place(_strong, 12)
@@ -362,6 +372,7 @@ Public Class MainForm
         _view.ShowPhoto(p)
         Say($"{If(file = "", Lang.T("Από το πρόχειρο", "From the clipboard"), Path.GetFileName(file))} · {p.W} × {p.H}")
         Refresh_()
+        ListLoras()
     End Sub
 
     Private Sub PastePicture()
@@ -433,7 +444,9 @@ Public Class MainForm
     Friend Async Function CleanAsync(ask As Boolean) As Task(Of Boolean)
         If _photo Is Nothing OrElse _stop IsNot Nothing OrElse Not _view.Spot.Usable Then Return False
         Dim o = _set.Options.Copy(), s = _view.Spot, gpu_ = Gpu.Choose(_set.Device)
+        If ask Then Cursor.Current = Cursors.WaitCursor
         If ask AndAlso Not DownloadDialog.Ensure(Me, Cleaner.Needs(gpu_, o.Draw), Lang.T("Τα μοντέλα AI δεν είναι ακόμα στον υπολογιστή. Κατεβαίνουν μία φορά και μετά όλα γίνονται χωρίς internet.", "The AI models are not on this PC yet. They are downloaded once; after that everything works offline.")) Then Return False
+        ListLoras()
         _stop = New CancellationTokenSource
         _job.Title = Lang.T("Ξεκινάει…", "Starting…") : _job.Detail = $"{s.W} × {s.H} · {o.Scale}×" : _job.Fraction = 0
         Switch_(False)
@@ -659,6 +672,12 @@ Public Class MainForm
     Friend Sub TestLora()
         ListLoras()
     End Sub
+
+    Friend ReadOnly Property TestUses As String
+        Get
+            Return _uses.Text
+        End Get
+    End Property
 
     Friend ReadOnly Property TestLoraNames As List(Of String)
         Get

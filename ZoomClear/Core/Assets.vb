@@ -31,6 +31,20 @@ Public Class Asset
         Return own
     End Function
 
+    ''' <summary>ZoomClear's own tools folder has this model, whatever other apps have.</summary>
+    Public Function HasOwn() As Boolean
+        Dim f As New FileInfo(Path.Combine(Paths.Tools, Folder, FileName))
+        Return f.Exists AndAlso f.Length = Size
+    End Function
+
+    ''' <summary>The real name of the file that will be used, and the app it belongs to.</summary>
+    Public Function Source() As (File As String, Owner As String)
+        If HasOwn() Then Return (FileName, "ZoomClear")
+        Dim other = LocalMindModels.Find(Me)
+        If other Is Nothing Then Return (FileName, "")
+        Return (Path.GetFileName(other), LocalMindModels.OwnerOf(other))
+    End Function
+
     Public Function IsInstalled() As Boolean
         Dim dir = Path.Combine(Paths.Tools, Folder)
         If Extract Is Nothing AndAlso Not UnpackAll Then
@@ -91,8 +105,9 @@ Public Class Asset
         Return All.First(Function(a) a.Id = id)
     End Function
 
-    Public Shared Function Missing(ids As IEnumerable(Of String)) As List(Of Asset)
-        Return ids.Select(Function(i) ById(i)).Where(Function(a) Not a.IsInstalled()).ToList()
+    ''' <summary>own: also what other apps have, but ZoomClear's own folder has not.</summary>
+    Public Shared Function Missing(ids As IEnumerable(Of String), Optional own As Boolean = False) As List(Of Asset)
+        Return ids.Select(Function(i) ById(i)).Where(Function(a) If(own AndAlso a.InLocalMind, Not a.HasOwn(), Not a.IsInstalled())).ToList()
     End Function
 End Class
 
@@ -114,8 +129,8 @@ Public Module Downloader
     End Function
 
     ''' <summary>Downloads, checks and unpacks every file that is missing.</summary>
-    Public Async Function EnsureAsync(ids As IEnumerable(Of String), progress As Action(Of DownloadProgress), ct As CancellationToken) As Task
-        For Each a In Asset.Missing(ids)
+    Public Async Function EnsureAsync(ids As IEnumerable(Of String), progress As Action(Of DownloadProgress), ct As CancellationToken, Optional own As Boolean = False) As Task
+        For Each a In Asset.Missing(ids, own)
             Await FetchAsync(a, progress, ct).ConfigureAwait(False)
         Next
     End Function
@@ -250,6 +265,11 @@ Public Module Retired
         ("codeformer.onnx", "CodeFormer"), ("codeformer-*.part", "CodeFormer"),
         ("4xNomos8kSC.safetensors", "4xNomos8kSC"), ("nomos-*.part", "4xNomos8kSC"),
         ("yunet.onnx", "YuNet"), ("yunet-*.part", "YuNet")}
+
+    ''' <summary>The models that the choice of the user and this graphics card use. Does not search for other apps.</summary>
+    Public Function Needed(gpu As GpuInfo, draw As String) As String()
+        Return DrawModel.Choose(draw, gpu).Files.Concat({ModelPlan.ForCard(gpu).Seed, "seedvae"}).ToArray()
+    End Function
 
     ''' <summary>needed: the files that the chosen model and this graphics card use.</summary>
     Public Function Find(needed As IEnumerable(Of String)) As List(Of OldFile)

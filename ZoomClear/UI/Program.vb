@@ -44,7 +44,8 @@ Public Module Program
             End If
             Updater.RemoveOld()
             Log.Write($"ZoomClear {Updater.Current().ToString(3)} on {Environment.OSVersion.VersionString}, " & String.Join(", ", Gpu.List().Select(Function(g) $"{g.Name} {g.VramGb:0.#} GB")))
-            LocalMindModels.Search()
+            ' nothing about models happens at the start: the search waits until a photo is open or the models are asked for
+            LocalMindModels.SearchWhenNeeded = True
             LocalMindModels.Folder = settings.LocalMindFolder
             Dim phone = MakePhone(settings)
             Dim file_ = args.FirstOrDefault(Function(a) File.Exists(a))

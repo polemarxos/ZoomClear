@@ -9,6 +9,19 @@ Public Module LocalMindModels
     Private _index As Dictionary(Of Long, List(Of String))
     Private _folder As String = ""
     Private _places As New List(Of String), _apps As New List(Of String)
+    Private ReadOnly _once As New Object
+    Private _searched As Boolean
+
+    ''' <summary>True: the disks are searched the first time that a model or a LoRA is asked for, never at the start of the app.</summary>
+    Public Property SearchWhenNeeded As Boolean
+
+    ''' <summary>Call it before taking _gate: Search takes that lock too.</summary>
+    Private Sub EnsureSearched()
+        If _searched OrElse Not SearchWhenNeeded Then Return
+        SyncLock _once
+            If Not _searched Then Search()
+        End SyncLock
+    End Sub
 
     ''' <summary>The folder the user chose; empty when ZoomClear looks by itself.</summary>
     Public Property Folder As String
@@ -25,6 +38,7 @@ Public Module LocalMindModels
 
     ''' <summary>The folders with models that are searched.</summary>
     Public Function Roots() As List(Of String)
+        EnsureSearched()
         SyncLock _gate
             Dim all As New List(Of String)
             If _folder <> "" Then all.AddRange(RootsOf(_folder))
@@ -37,6 +51,7 @@ Public Module LocalMindModels
 
     ''' <summary>LocalMind's folders with engines: "Engine" next to its exe, or in the user profile when that folder is read-only.</summary>
     Public Function EngineRoots() As List(Of String)
+        EnsureSearched()
         Dim l As New List(Of String)
         SyncLock _gate
             For Each p In {_folder}.Concat(_apps).Where(Function(x) x <> "")
@@ -59,6 +74,7 @@ Public Module LocalMindModels
 
     ''' <summary>The "tools" folders of PastTint: models, and the same builds of the AI engine as ZoomClear's.</summary>
     Public Function ToolFolders() As List(Of String)
+        EnsureSearched()
         SyncLock _gate
             Return {_folder}.Concat(_apps).Where(Function(p) p <> "").Select(Function(p) Path.Combine(p, "tools")).Where(Function(d) Directory.Exists(d) AndAlso Not SameFolder(d, Paths.Tools)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
         End SyncLock
@@ -108,6 +124,7 @@ Public Module LocalMindModels
 
     ''' <summary>The same file by exact size and type: LocalMind uses its own names for some of them.</summary>
     Public Function Find(a As Asset) As String
+        EnsureSearched()
         SyncLock _gate
             If _index Is Nothing Then
                 _index = New Dictionary(Of Long, List(Of String))
@@ -207,6 +224,7 @@ Public Module LocalMindModels
             _places = _apps.Where(Function(p) RootsOf(p).Count > 0).ToList()
             _index = Nothing
         End SyncLock
+        _searched = True
         Log.Write("LocalMind and PastTint: " & If(_places.Count = 0, "not found", String.Join(" | ", _places)))
     End Sub
 
