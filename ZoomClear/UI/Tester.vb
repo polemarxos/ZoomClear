@@ -66,13 +66,18 @@ Public Module Tester
         End Try
     End Sub
 
-    ''' <summary>One real job. photos: the photo; opts: one, model, x, y, w, h, scale, pixels, and a smaller file for Qwen-Image Edit 2511 when this PC can't hold the real one.</summary>
+    ''' <summary>One real job. photos: the photo; opts: one, model, x, y, w, h, scale, pixels, a smaller file for Qwen-Image Edit 2511 when this PC can't hold the real one, and a folder with one LoRA to use.</summary>
     Private Function One(photo As String, opts As String()) As Integer
         Try
             Dim n = opts.Skip(2).Take(6).Select(Function(x) Integer.Parse(x)).ToArray(), stem = Path.GetFileNameWithoutExtension(photo) & "-" & opts(1)
             Cleaner.TestPixels = n(5)
             If opts.Length > 8 Then SdEngine.TestEdit = opts(8)
-            Dim r As CleanResult = Nothing, o As New CleanOptions With {.Draw = opts(1), .Scale = n(4)}
+            Dim extra = ""
+            If opts.Length > 9 Then
+                LocalMindModels.Folder = opts(9)
+                extra = Loras.ForModel(opts(1)).Single().File
+            End If
+            Dim r As CleanResult = Nothing, o As New CleanOptions With {.Draw = opts(1), .Scale = n(4), .Lora = extra}
             Dim ids = Cleaner.Needs(Nothing, o.Draw).Where(Function(i) i <> "edit" OrElse SdEngine.TestEdit = "").ToArray()
             Task.Run(Async Function()
                          Await Downloader.EnsureAsync(ids, Nothing, CancellationToken.None)
@@ -184,6 +189,14 @@ Public Module Tester
                     Using s = File.Create(Path.Combine(store, id & ".safetensors")) : s.SetLength(Asset.ById(id).Size) : End Using
                 Next
                 LocalMindModels.Folder = mind
+                ' a LoRA that fits the small model, which this PC gets
+                Dim head = System.Text.Encoding.UTF8.GetBytes("{""transformer_blocks.0.attn.to_q.lora_down.weight"":{""dtype"":""F16"",""shape"":[1,4096],""data_offsets"":[0,8192]}}")
+                Directory.CreateDirectory(Path.Combine(_out, "store", "Loras"))
+                File.WriteAllBytes(Path.Combine(_out, "store", "Loras", "Fine fur.safetensors"), BitConverter.GetBytes(CLng(head.Length)).Concat(head).Concat(New Byte(8191) {}).ToArray())
+                f.TestLora()
+                Wait(1500)
+                Say(f.TestLoraNames.Count = 2, "LoRAs in the list: " & String.Join(" | ", f.TestLoraNames))
+                Shot(f, tag & "-6-lora")
                 Say(LocalMindModels.Find(Asset.ById("qwenvae")) <> "" AndAlso LocalMindModels.Find(Asset.ById("lightning")) <> "" AndAlso LocalMindModels.Find(Asset.ById("qwen")) = "", "models of LocalMind found in another folder")
                 LocalMindEngineWorks(photos, gpu_)
                 ' a pretended PastTint next to ZoomClear's folder, found without being chosen

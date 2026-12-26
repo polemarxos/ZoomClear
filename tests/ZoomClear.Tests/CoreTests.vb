@@ -97,13 +97,53 @@ Public Class ModelTests
     <InlineData("2.1", "4", "qwen_image_2.1_int8_convrot.safetensors", False)> <InlineData("2511", "8", "qwen_image_edit_2511_int8_convrot.safetensors", True)>
     Public Sub Each_model_runs_with_its_own_steps(id As String, steps As String, file As String, shift As Boolean)
         Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
-        Dim a = e.DrawArgs(DrawModel.Choose(id, 16), "in.png", "out.png", 1024, 1024, 42, 32)
+        Dim a = e.DrawArgs(DrawModel.Choose(id, 16), Nothing, "in.png", "out.png", 1024, 1024, 42, 32)
         Assert.Equal(steps, a(Array.IndexOf(a, "--steps") + 1))
         Assert.Equal("1", a(Array.IndexOf(a, "--cfg-scale") + 1))
         Assert.Equal(file, Path.GetFileName(a(Array.IndexOf(a, "--diffusion-model") + 1)))
         Assert.Equal(shift, a.Contains("--flow-shift"))
         Assert.Contains("--offload-to-cpu", a)
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(a(Array.IndexOf(a, "-p") + 1), "<lora:"))
+    End Sub
+
+    Private Shared Sub WriteLora(file As String, json As String)
+        Directory.CreateDirectory(Path.GetDirectoryName(file))
+        Dim b = Global.System.Text.Encoding.UTF8.GetBytes(json)
+        IO.File.WriteAllBytes(file, BitConverter.GetBytes(CLng(b.Length)).Concat(b).Concat(New Byte(31) {}).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub Loras_are_listed_for_the_model_they_fit()
+        Dim dir = Paths.NewTemp(), folder = Path.Combine(dir, "Models", "Loras")
+        Dim layer = Function(name As String, width As Integer) $"{{""{name}"":{{""dtype"":""F16"",""shape"":[16,{width}],""data_offsets"":[0,32]}}}}"
+        Try
+            WriteLora(Path.Combine(folder, "Fine fur.safetensors"), layer("diffusion_model.transformer_blocks.0.attn.to_k.lora_A.weight", 3072))
+            WriteLora(Path.Combine(folder, "old_photo.safetensors"), layer("transformer_blocks.7.attn.to_q.lora_down.weight", 3072))
+            WriteLora(Path.Combine(folder, "kohya.safetensors"), layer("lora_unet_transformer_blocks_3_attn_to_q.lora_down.weight", 3072))
+            WriteLora(Path.Combine(folder, "small.safetensors"), layer("transformer.transformer_blocks.0.attn.to_q.lora.down.weight", 4096))
+            ' not offered: another kind of model, speed, adult by name and by its own notes, broken
+            WriteLora(Path.Combine(folder, "wan.safetensors"), layer("diffusion_model.blocks.0.self_attn.q.lora_A.weight", 3072))
+            WriteLora(Path.Combine(folder, "speed-qwen.safetensors"), layer("transformer_blocks.0.attn.to_q.lora_down.weight", 3072))
+            WriteLora(Path.Combine(folder, "Qwen_Snofs_1_3.safetensors"), layer("transformer_blocks.0.attn.to_q.lora_down.weight", 3072))
+            WriteLora(Path.Combine(folder, "renamed.safetensors"), "{""__metadata__"":{""ss_tag_frequency"":""nsfw, woman""}," & layer("transformer_blocks.0.attn.to_q.lora_down.weight", 3072).Substring(1))
+            File.WriteAllText(Path.Combine(folder, "broken.safetensors"), "this is not a LoRA at all")
+            LocalMindModels.Folder = dir
+            Assert.Equal({"Fine fur", "kohya", "old_photo"}, Loras.ForModel("2511").Select(Function(l) l.Title))
+            Assert.Equal({"small"}, Loras.ForModel("2.1").Select(Function(l) l.Title))
+            Dim fur = Loras.ForModel("2511")(0)
+            Assert.Same(fur, Loras.Find(fur.File, "2511"))
+            Assert.Null(Loras.Find(fur.File, "2.1")) : Assert.Null(Loras.Find("", "2511"))
+            Assert.Null(Loras.Find(Path.Combine(folder, "Qwen_Snofs_1_3.safetensors"), "2511"))
+            ' the engine gets the way from the folder of the speed LoRA to this one
+            Dim e As New SdEngine(New GpuInfo With {.Name = "NVIDIA GeForce RTX 5070 Ti", .VramBytes = 16L << 30})
+            Dim a = e.DrawArgs(DrawModel.Choose("2511", 16), fur, "in.png", Path.Combine(dir, "out.png"), 1024, 1024, 42, 32)
+            Dim tags = Global.System.Text.RegularExpressions.Regex.Matches(a(Array.IndexOf(a, "-p") + 1), "<lora:([^:>]+):1>"), from = a(Array.IndexOf(a, "--lora-model-dir") + 1)
+            Assert.Equal(2, tags.Count)
+            Assert.True(File.Exists(Path.Combine(from, tags(1).Groups(1).Value)))
+        Finally
+            LocalMindModels.Folder = ""
+            Directory.Delete(dir, True)
+        End Try
     End Sub
 
     <Fact>

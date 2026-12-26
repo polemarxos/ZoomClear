@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: 'short (windows only), full, or: one <photo> <model> x y w h scale pixels'
+        description: 'short (windows only), full, or: one <photo> <model> x y w h scale pixels [lora]'
         default: short
   push:
     branches: [ dev ]
@@ -77,6 +77,14 @@ jobs:
               curl.exe -sSL --fail -o $q2 https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/52838251db242ddd8e8d0118de36c71006d7c397/qwen-image-edit-2511-Q2_K.gguf
               if ((Get-FileHash $q2 -Algorithm SHA256).Hash -ne '088f48caa6a6a6049f30949579f0fe0a9ec98a95170c3bb5d5c0cd04e6610999') { throw 'wrong file' }
               $list += $q2
+              # "lora" at the end: together with one more LoRA from another folder (Apache 2.0), as from LocalMind
+              if ($kind[9] -eq 'lora') {
+                $loras = Join-Path $pwd 'loratest\Models\Loras'
+                New-Item -ItemType Directory -Force $loras | Out-Null
+                curl.exe -sSL --fail -o "$loras\qwen-edit-skin.safetensors" https://huggingface.co/tlennon-ie/qwen-edit-skin/resolve/60fb653d46045074449f45068d91ce27f11eb1ca/qwen-edit-skin.safetensors
+                if ((Get-FileHash "$loras\qwen-edit-skin.safetensors" -Algorithm SHA256).Hash -ne 'e4efd5ee1e5555eb438c214aa0ee6009f0215f13dbe817128615909871eed4b1') { throw 'wrong file' }
+                $list += (Join-Path $pwd 'loratest')
+              }
             }
           } else {
             $list = @('--selftest', $out, $photos, $(if ($env:KIND -eq 'short' -or $env:MESSAGE -like '*short self-test*') { 'short' } else { 'full' }))

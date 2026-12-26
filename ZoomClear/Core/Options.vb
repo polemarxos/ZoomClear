@@ -6,10 +6,13 @@ Public Class CleanOptions
     Public Property Strong As Boolean = True
     ''' <summary>"auto": the model follows the memory of the graphics card. Or the Id of a DrawModel.</summary>
     Public Property Draw As String = "auto"
+    ''' <summary>The file of a LoRA of LocalMind or PastTint, or empty for none.</summary>
+    Public Property Lora As String = ""
 
     Public Sub Fix()
         If Not {2, 4, 8}.Contains(Scale) Then Scale = 4
         If Not DrawModel.All.Any(Function(m) m.Id = Draw) Then Draw = "auto"
+        If Lora Is Nothing Then Lora = ""
     End Sub
 
     Public Function Copy() As CleanOptions

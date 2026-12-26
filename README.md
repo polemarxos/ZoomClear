@@ -59,6 +59,8 @@ You can also choose the model yourself. Qwen-Image Edit 2511 works best with abo
 
 NVIDIA cards use CUDA, others Vulkan. If you have [LocalMind](https://github.com/polemarxos/LocalMind), its models and its CUDA engine (CUDA 13 on RTX 50 cards) are used from there and not downloaded again. The same goes for the SeedVR2 files and the engine of [PastTint](https://github.com/polemarxos/PastTint). Everything is stored in the `tools` folder next to the app. The bar at the bottom shows how much graphics memory and RAM is free.
 
+**LoRAs:** the list shows the LoRAs of LocalMind and PastTint that fit the chosen model; "No LoRA" is the standard. Speed LoRAs are not listed, because the right one is always used, and neither are LoRAs for adult pictures.
+
 ## On the phone
 
 Press **Phone**, scan the QR code, and use ZoomClear in the phone's browser: choose or take a photo, drag a frame with a finger, save the result. The PC does the work. It only works in your own network and only with the key in the QR code; photos stay in the memory of the PC and are gone when the server stops.

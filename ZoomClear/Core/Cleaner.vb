@@ -37,7 +37,7 @@ Public Class Cleaner
         Dim clock = Stopwatch.StartNew()
         Dim o = options.Copy()
         o.Fix()
-        Dim model = DrawModel.Choose(o.Draw, _engine.VramGb)
+        Dim model = DrawModel.Choose(o.Draw, _engine.VramGb), lora = Loras.Find(o.Lora, model.Id)
         spot = spot.Inside(photo.W, photo.H)
         If Not spot.Usable Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μικρό. Κάνε μεγαλύτερο πλαίσιο.", "The spot is too small. Draw a larger frame."))
         If Limits.TooLarge(spot) Then Throw New ArgumentException(Lang.T("Το σημείο είναι πολύ μεγάλο. Κάνε μικρότερο πλαίσιο.", "The spot is too large. Draw a smaller frame."))
@@ -46,6 +46,8 @@ Public Class Cleaner
         If scale < o.Scale Then notes.Add(Lang.T($"Μεγάλο σημείο: έγινε {scale}× αντί για {o.Scale}×.", $"Large spot: {scale}× was used instead of {o.Scale}×."))
         Dim redraw_ = Limits.RedrawAllowed(spot)
         If Not redraw_ Then notes.Add(Lang.T("Πολύ μικρό σημείο: το AI θα μάντευε τι δείχνει, οπότε έγινε μόνο μεγέθυνση.", "Very small spot: the AI would guess what it shows, so it was only enlarged."))
+
+        If redraw_ AndAlso o.Lora <> "" AndAlso lora Is Nothing Then notes.Add(Lang.T($"Το LoRA που διάλεξες δεν ταιριάζει στο {model.Title} ή δεν βρέθηκε, οπότε έγινε χωρίς αυτό.", $"The LoRA you chose does not fit {model.Title} or was not found, so it was not used."))
 
         ' the share of the progress bar the first step gets
         Dim first = If(redraw_, 0.6, 0.0)
@@ -64,7 +66,7 @@ Public Class Cleaner
                 Dim t1 = Lang.T($"Το {model.Title} ζωγραφίζει τη λεπτομέρεια", $"{model.Title} draws the detail")
                 say(t1, 0.02)
                 Dim changed = 0.0
-                Dim drawn = Redraw(source, model, folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
+                Dim drawn = Redraw(source, model, lora, folder, changed, Sub(f) say(t1, first * (0.1 + 0.85 * f)), ct)
                 If drawn Is Nothing Then
                     notes.Add(Lang.T("Το AI άλλαξε αυτό που δείχνει η φωτογραφία, οπότε κράτησα το σημείο χωρίς τη λεπτομέρεια του AI.", "The AI changed what the photo shows, so the spot was kept without its detail."))
                 Else
@@ -165,12 +167,12 @@ Public Class Cleaner
     End Function
 
     ''' <summary>The redrawn picture at the size of the model; Nothing when it no longer shows the same thing.</summary>
-    Private Function Redraw(source As Pic, model As DrawModel, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
+    Private Function Redraw(source As Pic, model As DrawModel, lora As ExtraLora, folder As String, ByRef changed As Double, progress As Action(Of Double), ct As CancellationToken) As Pic
         Dim size = DrawSize(source.W, source.H, _engine.VramGb, model.MostPixels)
         Dim i = Path.Combine(folder, "draw-in.png"), o = Path.Combine(folder, "draw-out.png")
         Dim input = source.Resize(size.W, size.H)
         ImageFiles.Save(input, i)
-        _engine.Redraw(model, i, o, size.W, size.H, 42, progress, ct)
+        _engine.Redraw(model, lora, i, o, size.W, size.H, 42, progress, ct)
         Dim drawn = Fit(ImageFiles.Load(o), size.W, size.H)
         Dim place = Mixing.Locate(input, drawn), far = Mixing.ColorDistance(input, drawn)
         Log.Write($"Redrawn picture: likeness {place.Likeness:0.000}, colours {far:0.0}, moved {place.Dx * size.W:0.0} / {place.Dy * size.W:0.0} px, zoom {place.Zoom:0.000}")

@@ -14,7 +14,7 @@ Public Class MainForm
     Private ReadOnly _view As New Viewer
     Private ReadOnly _open As Btn, _paste As Btn, _phoneBtn As Btn, _update As Btn, _gear As Btn
     Private ReadOnly _scale As Segments, _strong As Segments, _which As Segments
-    Private ReadOnly _model As New Choice
+    Private ReadOnly _model As New Choice, _lora As New Choice
     Private ReadOnly _go As Btn, _save As Btn, _copy As Btn, _put As Btn, _fit As Btn
     Private ReadOnly _labels As New List(Of (Label As Label, Above As Control))
     Private ReadOnly _hint As New Label, _status As New Label, _zoomText As New Label, _memory As New Label
@@ -65,6 +65,9 @@ Public Class MainForm
         _model.Value = o.Draw
         _model.Height = Dip(36)
         Head(Lang.T("Μοντέλο AI", "AI model"), _model)
+        _lora.Height = Dip(36)
+        _lora.Add("", NoLora) : _lora.Value = ""
+        Head(Lang.T("LoRA από LocalMind και PastTint", "LoRA from LocalMind and PastTint"), _lora)
         Head(Lang.T("Μεγέθυνση", "Enlarge"), _scale)
         Head(Lang.T("Καθάρισμα", "Cleaning"), _strong)
         _hint.UseMnemonic = False : _hint.ForeColor = If(Theme.Dark, Color.FromArgb(255, 201, 163), Color.FromArgb(160, 78, 20)) : _hint.Font = Theme.F(8.5F)
@@ -72,7 +75,7 @@ Public Class MainForm
         _save = New Btn(Lang.T("Αποθήκευση", "Save"), "export", Look.Primary)
         _copy = New Btn(Lang.T("Αντιγραφή", "Copy"), "copy")
         _put = New Btn(Lang.T("Βάλ' το στη φωτογραφία", "Put it into the photo"), "put")
-        _side.Controls.AddRange({_model, _scale, _strong, _hint, _go, _save, _copy, _put, _job})
+        _side.Controls.AddRange({_model, _lora, _scale, _strong, _hint, _go, _save, _copy, _put, _job})
 
         _which = New Segments(("photo", Lang.T("Φωτογραφία", "Photo")), ("result", Lang.T("Αποτέλεσμα", "Result"))) With {.Value = "photo"}
         _status.UseMnemonic = False : _status.ForeColor = Theme.Dim_ : _status.Font = Theme.F(9) : _status.AutoEllipsis = True : _status.TextAlign = ContentAlignment.MiddleLeft
@@ -100,7 +103,14 @@ Public Class MainForm
         For Each c In {_scale, _strong}
             AddHandler c.Changed, Sub() Remember()
         Next
-        AddHandler _model.Changed, Sub() Remember()
+        AddHandler _model.Changed, Sub()
+                                       Remember()
+                                       ListLoras()
+                                   End Sub
+        AddHandler _lora.Changed, Sub()
+                                      _set.Options.Lora = _lora.Value
+                                      _set.Save()
+                                  End Sub
         AddHandler _phone.Used, AddressOf PhoneUsed
         AddHandler _clock.Tick, Async Sub() Await ReadMemory()
         _clock.Start()
@@ -109,6 +119,32 @@ Public Class MainForm
         If photo IsNot Nothing Then SetPhoto(photo, file)
         LayoutView()
         Refresh_()
+    End Sub
+
+    Private Shared ReadOnly Property NoLora As String
+        Get
+            Return Lang.T("Χωρίς LoRA", "No LoRA")
+        End Get
+    End Property
+
+    ''' <summary>Fills the list with the LoRAs that fit the chosen model.</summary>
+    Friend Async Sub ListLoras()
+        Dim id = DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id, found As List(Of ExtraLora) = Nothing
+        Try
+            found = Await Task.Run(Function() Loras.ForModel(id))
+        Catch ex As Exception
+            Log.Write("Could not list the LoRAs", ex)
+        End Try
+        ' the model can have changed again in the meantime
+        If found Is Nothing OrElse IsDisposed OrElse id <> DrawModel.Choose(_set.Options.Draw, Gpu.Choose(_set.Device)).Id Then Return
+        _lora.Clear()
+        _lora.Add("", NoLora)
+        For Each l In found : _lora.Add(l.File, l.Title & " · " & LocalMindModels.OwnerOf(l.File)) : Next
+        _lora.Value = _set.Options.Lora
+        If _lora.Value <> _set.Options.Lora Then
+            _set.Options.Lora = ""
+            _set.Save()
+        End If
     End Sub
 
     Private Sub Head(text As String, below As Control)
@@ -125,12 +161,14 @@ Public Class MainForm
     Protected Overrides Async Sub OnShown(e As EventArgs)
         MyBase.OnShown(e)
         If Program.SelfTest IsNot Nothing Then Return
+        ListLoras()
         Dim gpu_ = Gpu.Choose(_set.Device)
         If Not _set.ModelsAsked Then
             _set.ModelsAsked = True
             _set.Save()
             ModelsDialog.Open(Me, gpu_, _set)
             _model.Value = _set.Options.Draw
+            ListLoras()
         End If
         If _set.PhoneAtStart AndAlso Not _phone.IsRunning Then
             Try
@@ -196,7 +234,8 @@ Public Class MainForm
                         c.Bounds = New Rectangle(m, y, cw, c.Height)
                         y += c.Height + Dip(gap)
                     End Sub
-        place(_model, 14)
+        place(_model, 10)
+        place(_lora, 14)
         place(_scale, 14)
         place(_strong, 12)
         ' the buttons sit at the bottom
@@ -530,6 +569,7 @@ Public Class MainForm
             Dim done = d.ShowDialog(Me)
             ' the window with the models can change this one
             _model.Value = _set.Options.Draw
+            ListLoras()
             If done <> DialogResult.OK Then Return
             If d.Apply() Then
                 Rebuild = True
@@ -608,6 +648,16 @@ Public Class MainForm
         Switch_(True)
         Refresh_()
     End Sub
+    Friend Sub TestLora()
+        ListLoras()
+    End Sub
+
+    Friend ReadOnly Property TestLoraNames As List(Of String)
+        Get
+            Return _lora.Names
+        End Get
+    End Property
+
     Friend Sub TestSpot(s As Spot)
         _view.Spot = s
         Refresh_()

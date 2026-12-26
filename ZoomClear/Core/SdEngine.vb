@@ -96,12 +96,24 @@ Public Class SdEngine
     Friend Shared Property TestEdit As String = ""
 
     ''' <summary>What the engine is told for one redrawing: the settings of LocalMind, with the Lightning LoRA of the model.</summary>
-    Public Function DrawArgs(m As DrawModel, input As String, output As String, w As Integer, h As Integer, seed As Integer, ramGb As Double) As String()
+    Public Function DrawArgs(m As DrawModel, extra As ExtraLora, input As String, output As String, w As Integer, h As Integer, seed As Integer, ramGb As Double) As String()
         Dim lora = Asset.ById(m.Lora).Target(), net = If(m.Id = "2511" AndAlso TestEdit <> "", TestEdit, Asset.ById(m.Net).Target())
+        Dim loras_ = Path.GetDirectoryName(lora), words = $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>"
+        If extra IsNot Nothing Then
+            ' the engine knows one folder with LoRAs and no drive letters in their names: the way from that folder to the other file
+            If Path.GetPathRoot(Path.GetFullPath(extra.File)).Equals(Path.GetPathRoot(Path.GetFullPath(lora)), StringComparison.OrdinalIgnoreCase) Then
+                words &= $"<lora:{Path.GetRelativePath(loras_, extra.File).Replace("\", "/")}:1>"
+            Else
+                loras_ = Path.GetDirectoryName(output)
+                File.Copy(lora, Path.Combine(loras_, "speed.safetensors"), True)
+                File.Copy(extra.File, Path.Combine(loras_, "extra.safetensors"), True)
+                words = "<lora:speed:1><lora:extra:1>"
+            End If
+        End If
         Dim args As New List(Of String) From {
             "--diffusion-model", net, "--vae", Asset.ById(m.Vae).Target(),
             "--llm", Asset.ById(m.Llm).Target(), "--llm_vision", Asset.ById(m.Vision).Target(),
-            "--lora-model-dir", Path.GetDirectoryName(lora), "-p", Prompt.Text & $"<lora:{Path.GetFileNameWithoutExtension(lora)}:1>",
+            "--lora-model-dir", loras_, "-p", Prompt.Text & words,
             "--cfg-scale", "1", "--steps", m.Steps.ToString(), "--sampling-method", "euler", "-W", w.ToString(), "-H", h.ToString(), "--seed", seed.ToString(), "-r", input}
         If m.FlowShift > 0 Then args.AddRange({"--flow-shift", m.FlowShift.ToString()})
         ' parts wait in the memory of the PC until the card needs them
@@ -118,9 +130,9 @@ Public Class SdEngine
     End Function
 
     ''' <summary>Redraws the picture with one of the Qwen-Image models.</summary>
-    Public Sub Redraw(m As DrawModel, input As String, output As String, w As Integer, h As Integer, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
-        Log.Write($"Drawing {w} x {h} with {m.Title} in {m.Steps} steps")
-        Run(DrawArgs(m, input, output, w, h, seed, MemoryInfo.Ram().Total / CDbl(1L << 30)), output, progress, ct)
+    Public Sub Redraw(m As DrawModel, extra As ExtraLora, input As String, output As String, w As Integer, h As Integer, seed As Integer, progress As Action(Of Double), ct As CancellationToken)
+        Log.Write($"Drawing {w} x {h} with {m.Title} in {m.Steps} steps, LoRA: {If(extra Is Nothing, "none", extra.Title)}")
+        Run(DrawArgs(m, extra, input, output, w, h, seed, MemoryInfo.Ram().Total / CDbl(1L << 30)), output, progress, ct)
     End Sub
 
     Friend Shared Function Quote(s As String) As String

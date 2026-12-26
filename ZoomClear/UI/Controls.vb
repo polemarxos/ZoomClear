@@ -130,6 +130,18 @@ Public Class Choice
         _names.Add(name)
     End Sub
 
+    Friend ReadOnly Property Names As List(Of String)
+        Get
+            Return _names
+        End Get
+    End Property
+
+    Public Sub Clear()
+        _keys.Clear()
+        _names.Clear()
+        _index = -1
+    End Sub
+
     Public Property Value As String
         Get
             Return If(_index < 0, "", _keys(_index))
