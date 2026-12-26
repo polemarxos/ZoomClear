@@ -163,6 +163,7 @@ Public Class MainForm
         If Program.SelfTest IsNot Nothing Then Return
         ListLoras()
         Dim gpu_ = Gpu.Choose(_set.Device)
+        OldFilesDialog.Open(Me, _set, gpu_, True)
         If Not _set.ModelsAsked Then
             _set.ModelsAsked = True
             _set.Save()

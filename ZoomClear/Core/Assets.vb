@@ -232,31 +232,70 @@ Public Module Downloader
     End Sub
 End Module
 
-''' <summary>Files of earlier versions that nothing uses any more.</summary>
-Public Module Retired
-    Private ReadOnly Models As String() = {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "qwen_image_2.1-Q4_0.gguf"}
-    Private ReadOnly Parts As String() = {"nomos-*.part", "codeformer-*.part", "yunet-*.part", "qwenq4-*.part"}
+''' <summary>Something in the tools folder that can be deleted: one model or one engine with all its files.</summary>
+Public Class OldFile
+    Public Property Title As String
+    Public Property Files As List(Of String)
+    Public Property Size As Long
+    ''' <summary>True: this version never uses it. False: only another choice of model needs it.</summary>
+    Public Property Retired As Boolean
+End Class
 
-    ''' <summary>Deletes them from ZoomClear's own folder, never from those of other apps. Returns the bytes that became free.</summary>
-    Public Function Remove() As Long
-        Dim freed = 0L
+''' <summary>Finds files that ZoomClear downloaded and no longer needs. Only in its own tools folder, never in those of other apps. Nothing is deleted before the user has seen the list.</summary>
+Public Module Retired
+    ''' <summary>File name or pattern in tools\models, and the name of the model.</summary>
+    Private ReadOnly Models As (Pattern As String, Title As String)() = {
+        ("NoctQ_V4_int8_convrot.safetensors", "Noct Q V4"), ("noct-*.part", "Noct Q V4"),
+        ("qwen_image_2.1-Q4_0.gguf", "Qwen-Image 2.1 Q4"), ("qwenq4-*.part", "Qwen-Image 2.1 Q4"),
+        ("codeformer.onnx", "CodeFormer"), ("codeformer-*.part", "CodeFormer"),
+        ("4xNomos8kSC.safetensors", "4xNomos8kSC"), ("nomos-*.part", "4xNomos8kSC"),
+        ("yunet.onnx", "YuNet"), ("yunet-*.part", "YuNet")}
+
+    ''' <summary>needed: the files that the chosen model and this graphics card use.</summary>
+    Public Function Find(needed As IEnumerable(Of String)) As List(Of OldFile)
+        Dim l As New List(Of OldFile), dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime")
         Try
-            Dim files As New List(Of String), dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime")
             If Directory.Exists(dir) Then
-                files.AddRange(Models.Select(Function(n) Path.Combine(dir, n)).Where(Function(f) File.Exists(f)))
-                files.AddRange(Parts.SelectMany(Function(p) Directory.GetFiles(dir, p)))
+                For Each g In Models.GroupBy(Function(m) m.Title)
+                    Add(l, g.Key, g.SelectMany(Function(m) Directory.GetFiles(dir, m.Pattern)), True)
+                Next
             End If
-            If Directory.Exists(onnx) Then files.AddRange(Directory.GetFiles(onnx))
-            For Each f In files
+            If Directory.Exists(onnx) Then Add(l, "ONNX Runtime", Directory.GetFiles(onnx, "*", SearchOption.AllDirectories), True)
+            Dim keep = needed.ToHashSet()
+            For Each a In Asset.All.Where(Function(x) x.Folder = "models" AndAlso Not keep.Contains(x.Id))
+                Add(l, a.Title, {Path.Combine(dir, a.FileName)}.Where(Function(f) File.Exists(f)), False)
+            Next
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Log.Write("Could not look for old files", ex)
+        End Try
+        Return l
+    End Function
+
+    Private Sub Add(l As List(Of OldFile), title As String, files As IEnumerable(Of String), retired_ As Boolean)
+        Dim all = files.ToList()
+        If all.Count > 0 Then l.Add(New OldFile With {.Title = title, .Files = all, .Size = all.Sum(Function(f) New FileInfo(f).Length), .Retired = retired_})
+    End Sub
+
+    ''' <summary>Deletes what the user chose. Returns the bytes that became free and the files that could not be deleted.</summary>
+    Public Function Delete(chosen As IEnumerable(Of OldFile)) As (Freed As Long, Failed As List(Of String))
+        Dim freed = 0L, failed As New List(Of String), root = Path.GetFullPath(Paths.Tools).TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+        For Each f In chosen.SelectMany(Function(c) c.Files)
+            If Not Path.GetFullPath(f).StartsWith(root, StringComparison.OrdinalIgnoreCase) Then Continue For
+            Try
                 Dim n = New FileInfo(f).Length
                 File.Delete(f)
                 freed += n
-            Next
-            If Directory.Exists(onnx) AndAlso Not Directory.EnumerateFileSystemEntries(onnx).Any() Then Directory.Delete(onnx)
-            If files.Count > 0 Then Log.Write($"Removed {files.Count} files that are no longer used, {Fmt.Bytes(freed)}")
+                Log.Write($"Deleted {Path.GetFileName(f)}, {Fmt.Bytes(n)}")
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                failed.Add(Path.GetFileName(f))
+                Log.Write("Could not delete " & f & ": " & ex.Message)
+            End Try
+        Next
+        Dim onnx = Path.Combine(Paths.Tools, "onnxruntime")
+        Try
+            If Directory.Exists(onnx) AndAlso Not Directory.EnumerateFiles(onnx, "*", SearchOption.AllDirectories).Any() Then Directory.Delete(onnx, True)
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            Log.Write("Could not remove old files", ex)
         End Try
-        Return freed
+        Return (freed, failed)
     End Function
 End Module

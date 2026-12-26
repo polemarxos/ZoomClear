@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- A window at the start lists the files that ZoomClear downloaded and no longer needs, with their sizes. You choose which ones to delete; nothing is deleted without asking. Later you find it in Settings > Old files.
+
 ## 1.1.0
 
 - One way for every spot: a Qwen-Image model zooms in and draws the detail, then SeedVR2 enlarges it to the final size.

@@ -13,7 +13,7 @@
     <RemoveIntegerChecks>true</RemoveIntegerChecks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>ZoomClear</Product>
     <Company>polemarxos</Company>
     <Description>Zooms into a photo and cleans the spot with local AI</Description>

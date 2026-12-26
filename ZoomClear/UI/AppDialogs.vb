@@ -14,6 +14,65 @@ Public Module Shell_
 End Module
 
 ''' <summary>Shown at the first start: which models suit this graphics card, and downloading them.</summary>
+Public Class OldFilesDialog
+    Inherits DialogBase
+
+    Private ReadOnly _rows As New List(Of (Box As CheckBox, Item As OldFile))
+    Private ReadOnly _delete As Btn
+
+    ''' <summary>What this version never uses is ticked; what only another choice of model needs is not.</summary>
+    Public Sub New(items As List(Of OldFile))
+        MyBase.New(Lang.T("Παλιά αρχεία", "Old files"), 560, 236 + Math.Min(items.Count, 7) * 48)
+        AddLabel(Lang.T("Αρχεία που δεν χρειάζονται πια", "Files that are no longer needed"), 24, 20, 512, 28, False, 12, True)
+        AddLabel(Lang.T("Το ZoomClear άλλαξε μοντέλα AI. Όσα είναι επιλεγμένα θα διαγραφούν οριστικά από τον φάκελο tools του ZoomClear. Τα αρχεία του LocalMind και του PastTint δεν πειράζονται.", "ZoomClear changed its AI models. The ticked ones will be deleted for good from ZoomClear's own tools folder. Files of LocalMind and PastTint are not touched."), 24, 52, 512, 62, True)
+        Dim list As New Panel With {.AutoScroll = items.Count > 7, .BackColor = Theme.Panel, .Bounds = New Rectangle(Dip(24), Dip(120), Dip(520), Dip(Math.Min(items.Count, 7) * 48))}
+        Dim y = 0
+        For Each i In items.OrderByDescending(Function(x) x.Retired).ThenByDescending(Function(x) x.Size)
+            Dim box As New CheckBox With {.Text = i.Title & If(i.Retired, "", Lang.T(" · για άλλη επιλογή μοντέλου", " · for another choice of model")), .Checked = i.Retired, .UseMnemonic = False, .ForeColor = Theme.Ink, .Font = Theme.F(9.5F, True), .Bounds = New Rectangle(0, Dip(y), Dip(390), Dip(24))}
+            Dim size As New Label With {.Text = Fmt.Bytes(i.Size), .ForeColor = Theme.Ink, .Font = Theme.F(9.5F), .TextAlign = ContentAlignment.TopRight, .Bounds = New Rectangle(Dip(396), Dip(y + 2), Dip(100), Dip(22))}
+            Dim name As New Label With {.Text = Path.GetFileName(i.Files(0)) & If(i.Files.Count > 1, Lang.T($" και άλλα {i.Files.Count - 1}", $" and {i.Files.Count - 1} more"), ""), .UseMnemonic = False, .AutoEllipsis = True, .ForeColor = Theme.Dim_, .Font = Theme.F(8.5F), .Bounds = New Rectangle(Dip(18), Dip(y + 24), Dip(478), Dip(18))}
+            AddHandler box.CheckedChanged, Sub() Count()
+            list.Controls.AddRange({box, size, name})
+            _rows.Add((box, i))
+            y += 48
+        Next
+        Body.Controls.Add(list)
+        _delete = AddButton(Lang.T("Διαγραφή", "Delete") & " (000,0 GB)", Look.Danger, DialogResult.OK)
+        AddButton(Lang.T("Κράτησέ τα", "Keep them"), Look.Normal, DialogResult.Cancel)
+        Count()
+    End Sub
+
+    Private Sub Count()
+        Dim n = Chosen().Sum(Function(i) i.Size)
+        _delete.Text = Lang.T("Διαγραφή", "Delete") & If(n > 0, $" ({Fmt.Bytes(n)})", "")
+        _delete.Enabled = Chosen().Count > 0
+        _delete.Invalidate()
+    End Sub
+
+    Public Function Chosen() As List(Of OldFile)
+        Return _rows.Where(Function(r) r.Box.Checked).Select(Function(r) r.Item).ToList()
+    End Function
+
+    ''' <summary>Shows the list and deletes what is ticked. atStart: only when there is something that this version never uses, and not again for files the user kept.</summary>
+    Public Shared Sub Open(owner As IWin32Window, settings As AppSettings, gpu As GpuInfo, atStart As Boolean)
+        Dim items = Retired.Find(Cleaner.Needs(gpu, settings.Options.Draw))
+        Dim names = Function() String.Join("|", Retired.Find({}).Where(Function(i) i.Retired).Select(Function(i) i.Title))
+        If items.Count = 0 OrElse (atStart AndAlso (names() = "" OrElse names() = settings.OldFilesKept)) Then Return
+        Using d As New OldFilesDialog(items)
+            If d.ShowDialog(owner) = DialogResult.OK Then
+                Dim done = Retired.Delete(d.Chosen())
+                If done.Failed.Count > 0 Then
+                    MsgDialog.Fail(owner, Lang.T("Κάποια αρχεία δεν διαγράφηκαν", "Some files were not deleted"), String.Join(", ", done.Failed))
+                Else
+                    MsgDialog.Info(owner, Lang.T("Έγινε", "Done"), Lang.T($"Ελευθερώθηκαν {Fmt.Bytes(done.Freed)}.", $"{Fmt.Bytes(done.Freed)} are free again."))
+                End If
+            End If
+        End Using
+        settings.OldFilesKept = names()
+        settings.Save()
+    End Sub
+End Class
+
 Public Class ModelsDialog
     Inherits DialogBase
 
@@ -259,7 +318,7 @@ Public Class SettingsDialog
 
         AddLabel(Lang.T("Μοντέλα AI", "AI models"), 24, 299, 110, 24, False, 9.5F, True)
         Dim used = Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length)
-        AddLabel(Fmt.Bytes(used), 140, 300, 90, 22, True, 9)
+        Dim used_ = AddLabel(Fmt.Bytes(used), 140, 300, 90, 22, True, 9)
         Dim models As New Btn(Lang.T("Λήψη", "Download"), "export") With {.Top = Dip(292)}
         Dim open_ As New Btn(Lang.T("Φάκελος", "Folder"), "folder") With {.Top = Dip(292)}
         Dim log_ As New Btn("", "info") With {.Top = Dip(292)}
@@ -274,7 +333,15 @@ Public Class SettingsDialog
         Dim tip As New ToolTip
         tip.SetToolTip(log_, Lang.T("Αρχείο καταγραφής", "Log file"))
         Body.Controls.AddRange({models, open_, log_})
-        AddLabel("ZoomClear " & Updater.Current().ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 358, 532, 22, True, 9)
+        AddLabel("ZoomClear " & Updater.Current().ToString(3) & Lang.T(" · όλα γίνονται στον υπολογιστή σου", " · everything runs on your computer"), 24, 358, 380, 22, True, 9)
+        Dim old As New Btn(Lang.T("Παλιά αρχεία", "Old files"), "folder") With {.Top = Dip(350), .Visible = Retired.Find(Cleaner.Needs(Gpu.Choose(settings.Device), settings.Options.Draw)).Count > 0}
+        old.Left = Dip(556) - old.Width
+        AddHandler old.Click, Sub()
+                                  OldFilesDialog.Open(Me, _set, Gpu.Choose(_set.Device), False)
+                                  old.Visible = Retired.Find(Cleaner.Needs(Gpu.Choose(_set.Device), _set.Options.Draw)).Count > 0
+                                  used_.Text = Fmt.Bytes(Directory.GetFiles(Paths.Tools, "*", SearchOption.AllDirectories).Sum(Function(f) New FileInfo(f).Length))
+                              End Sub
+        Body.Controls.Add(old)
         AddButton(Lang.T("Αποθήκευση", "Save"), Look.Primary, DialogResult.OK)
         AddButton(Lang.T("Άκυρο", "Cancel"), Look.Normal, DialogResult.Cancel)
     End Sub

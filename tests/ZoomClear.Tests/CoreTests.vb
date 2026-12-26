@@ -148,19 +148,27 @@ Public Class ModelTests
     End Sub
 
     <Fact>
-    Public Sub Old_models_are_deleted_and_the_others_stay()
-        Dim dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime"), keep = Path.Combine(dir, "qwen_image_2.1_int8_convrot.safetensors")
+    Public Sub Old_files_are_listed_and_only_the_chosen_ones_deleted()
+        Dim dir = Path.Combine(Paths.Tools, "models"), onnx = Path.Combine(Paths.Tools, "onnxruntime"), other = Path.Combine(Path.GetTempPath(), "other-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(dir) : Directory.CreateDirectory(onnx)
-        For Each f In {"4xNomos8kSC.safetensors", "codeformer.onnx", "yunet.onnx", "codeformer-21710e7a.part"} : File.WriteAllText(Path.Combine(dir, f), "1234") : Next
-        File.WriteAllText(Path.Combine(onnx, "onnxruntime.dll"), "1234") : File.WriteAllText(keep, "x")
+        Dim made = {"4xNomos8kSC.safetensors", "codeformer.onnx", "codeformer-21710e7a.part", "NoctQ_V4_int8_convrot.safetensors", Asset.ById("qwen").FileName, Asset.ById("edit").FileName, "mine.safetensors"}
+        For Each f In made : File.WriteAllText(Path.Combine(dir, f), "1234") : Next
+        File.WriteAllText(Path.Combine(onnx, "onnxruntime.dll"), "1234") : File.WriteAllText(other, "1234")
         Try
-            Assert.Equal(20L, Retired.Remove())
-            Assert.True(File.Exists(keep))
+            Dim found = Retired.Find({"edit"})
+            Assert.Equal({"4xNomos8kSC", "CodeFormer", "Noct Q V4", "ONNX Runtime"}, found.Where(Function(o) o.Retired).Select(Function(o) o.Title).Order())
+            Assert.Equal({"Qwen-Image 2.1"}, found.Where(Function(o) Not o.Retired).Select(Function(o) o.Title))
+            Assert.Equal(8L, found.Single(Function(o) o.Title = "CodeFormer").Size)
+            ' looking deletes nothing
+            Assert.Equal(made.Length, Directory.GetFiles(dir).Length)
+            Dim done = Retired.Delete(found.Where(Function(o) o.Retired AndAlso o.Title <> "Noct Q V4").Append(New OldFile With {.Files = New List(Of String) From {other}}))
+            Assert.Equal(16L, done.Freed) : Assert.Empty(done.Failed)
+            Assert.Equal({"NoctQ_V4_int8_convrot.safetensors", Asset.ById("qwen").FileName, Asset.ById("edit").FileName, "mine.safetensors"}.Order(), Directory.GetFiles(dir).Select(Function(f) Path.GetFileName(f)).Order())
             Assert.False(Directory.Exists(onnx))
-            Assert.Equal({keep}, Directory.GetFiles(dir))
-            Assert.Equal(0L, Retired.Remove())
+            Assert.True(File.Exists(other))
         Finally
-            File.Delete(keep)
+            For Each f In made : File.Delete(Path.Combine(dir, f)) : Next
+            File.Delete(other)
         End Try
     End Sub
 

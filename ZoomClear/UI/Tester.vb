@@ -105,6 +105,12 @@ Public Module Tester
         Return If(_failed = 0, 0, 2)
     End Function
 
+    Private Function TestOld(n As Integer) As List(Of OldFile)
+        Return {("Noct Q V4", "NoctQ_V4_int8_convrot.safetensors", 7256784368L, True), ("CodeFormer", "codeformer.onnx", 376951650L, True), ("Qwen3-VL 8B", "Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5027784800L, False), ("4xNomos8kSC", "4xNomos8kSC.safetensors", 33467822L, True), ("YuNet", "yunet.onnx", 232589L, True),
+            ("Qwen-Image 2.1 Q4", "qwen_image_2.1-Q4_0.gguf", 4197494816L, True), ("Qwen-Image 2.1 VAE", "qwen_image_2.1_vae_bf16.safetensors", 675509688L, False), ("Qwen3-VL vision", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", 752289728L, False), ("Qwen-Image 2.1 Lightning", "qwen-image-2.1-lightning-4step.safetensors", 67144280L, False)}.
+            Take(n).Select(Function(x) New OldFile With {.Title = x.Item1, .Files = New List(Of String) From {x.Item2}, .Size = x.Item3, .Retired = x.Item4}).ToList()
+    End Function
+
     Private Sub Wait(ms As Integer)
         Dim t = Stopwatch.StartNew()
         While t.ElapsedMilliseconds < ms
@@ -235,7 +241,7 @@ Public Module Tester
                 Shot(d, tag & "-8-phone-on")
             End Using
             Finish(phone.StopAsync(), 10)
-            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New ModelsDialog(gpu_, settings), "10-models"), (New ModelsDialog(Nothing, settings), "11-models-no-card"), (New ModelsDialog(New GpuInfo With {.Name = "NVIDIA GeForce RTX 4070", .VramBytes = 12L << 30}, settings), "12-models-12gb")}
+            For Each d In {(DirectCast(New SettingsDialog(settings), Form), "9-settings"), (New OldFilesDialog(TestOld(3)), "13-old-files"), (New OldFilesDialog(TestOld(9)), "14-old-files-many"), (New ModelsDialog(gpu_, settings), "10-models"), (New ModelsDialog(Nothing, settings), "11-models-no-card"), (New ModelsDialog(New GpuInfo With {.Name = "NVIDIA GeForce RTX 4070", .VramBytes = 12L << 30}, settings), "12-models-12gb")}
                 Using d.Item1
                     d.Item1.Show(f)
                     Shot(d.Item1, tag & "-" & d.Item2)
