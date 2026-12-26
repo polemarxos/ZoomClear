@@ -105,6 +105,37 @@ Public Module Tester
         Return If(_failed = 0, 0, 2)
     End Function
 
+    ''' <summary>Goes through the window with the old files, with a pretended old file and one to keep.</summary>
+    Private Sub OldFilesWork(tag As String, settings As AppSettings)
+        Dim dir = Path.Combine(Paths.Tools, "models"), old = Path.Combine(dir, "codeformer.onnx"), keep = Path.Combine(dir, "mine.safetensors"), seen = 0
+        Directory.CreateDirectory(dir)
+        File.WriteAllBytes(old, New Byte(5000000) {}) : File.WriteAllText(keep, "x")
+        Using d As New SettingsDialog(settings)
+            d.StartPosition = FormStartPosition.CenterScreen
+            d.Show()
+            Shot(d, tag & "-15-settings-old-files")
+        End Using
+        Using t As New System.Windows.Forms.Timer With {.Interval = 700}
+            Dim answer = DialogResult.Cancel
+            AddHandler t.Tick, Sub()
+                                   Dim top = Application.OpenForms.Cast(Of Form).LastOrDefault(Function(x) TypeOf x Is DialogBase)
+                                   If top Is Nothing Then Return
+                                   seen += 1
+                                   top.DialogResult = If(TypeOf top Is OldFilesDialog, answer, DialogResult.OK)
+                               End Sub
+            t.Start()
+            settings.OldFilesKept = ""
+            OldFilesDialog.Open(Nothing, settings, Nothing, True)
+            Say(seen = 1 AndAlso File.Exists(old), "old files: kept when the user wants to")
+            OldFilesDialog.Open(Nothing, settings, Nothing, True)
+            Say(seen = 1, "old files: not asked again at the start")
+            answer = DialogResult.OK
+            OldFilesDialog.Open(Nothing, settings, Nothing, False)
+            Say(seen = 3 AndAlso Not File.Exists(old) AndAlso File.Exists(keep), "old files: the ticked one deleted, the other one stays")
+        End Using
+        File.Delete(keep)
+    End Sub
+
     Private Function TestOld(n As Integer) As List(Of OldFile)
         Return {("Noct Q V4", "NoctQ_V4_int8_convrot.safetensors", 7256784368L, True), ("CodeFormer", "codeformer.onnx", 376951650L, True), ("Qwen3-VL 8B", "Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5027784800L, False), ("4xNomos8kSC", "4xNomos8kSC.safetensors", 33467822L, True), ("YuNet", "yunet.onnx", 232589L, True),
             ("Qwen-Image 2.1 Q4", "qwen_image_2.1-Q4_0.gguf", 4197494816L, True), ("Qwen-Image 2.1 VAE", "qwen_image_2.1_vae_bf16.safetensors", 675509688L, False), ("Qwen3-VL vision", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", 752289728L, False), ("Qwen-Image 2.1 Lightning", "qwen-image-2.1-lightning-4step.safetensors", 67144280L, False)}.
@@ -130,10 +161,11 @@ Public Module Tester
 
     ''' <summary>Finds controls that stick out of their parent, overlap, or have text that does not fit.</summary>
     Private Sub CheckLayout(c As Control, name As String)
+        Dim scrolls = TypeOf c Is Panel AndAlso DirectCast(c, Panel).AutoScroll
         Dim shown = c.Controls.Cast(Of Control).Where(Function(k) k.Visible AndAlso k.Width > 0 AndAlso k.Height > 0).ToList()
         For Each k In shown
             Dim id = $"{name}: {k.GetType().Name} '{k.Text}'"
-            If k.Left < -1 OrElse k.Top < -1 OrElse k.Right > c.ClientSize.Width + 1 OrElse k.Bottom > c.ClientSize.Height + 1 Then Say(False, id & $" sticks out {k.Bounds} of {c.ClientSize}")
+            If k.Left < -1 OrElse k.Top < -1 OrElse k.Right > c.ClientSize.Width + 1 OrElse (k.Bottom > c.ClientSize.Height + 1 AndAlso Not scrolls) Then Say(False, id & $" sticks out {k.Bounds} of {c.ClientSize}")
             If TypeOf k Is Btn AndAlso k.Text <> "" AndAlso Not TypeOf k Is Choice Then
                 Dim b = DirectCast(k, Btn)
                 If TextWidth(b.Text, b.Font) + If(b.IconName Is Nothing, 0, Dip(b.IconSize + 8)) > b.Width - Dip(8) Then Say(False, id & " text is cut")
@@ -248,5 +280,6 @@ Public Module Tester
                 End Using
             Next
         End Using
+        OldFilesWork(tag, New AppSettings With {.Device = "cpu", .PhoneKey = "ABCD2345"})
     End Sub
 End Module
